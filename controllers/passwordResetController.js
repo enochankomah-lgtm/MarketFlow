@@ -6,9 +6,6 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const { sendEmail } = require("../utils/mailer");
 
-// ================================================================
-// CONFIGURATION
-// ================================================================
 
 const TOKEN_EXPIRY_MINUTES = 30;
 const PASSWORD_MIN_LENGTH = 8;
@@ -17,9 +14,6 @@ const GENERIC_RESPONSE =
     "If an active account exists with that email address, " +
     "a password reset link will be sent. Please check your inbox and spam folder.";
 
-// ================================================================
-// SECURITY HELPERS
-// ================================================================
 
 function setSecurityHeaders(res) {
     res.set("Cache-Control", "no-store");

@@ -12,31 +12,47 @@ async function testEmail() {
 
     try {
 
-        console.log(
-            "Testing MarketFlow Resend configuration..."
-        );
+        console.log("----------------------------------");
+        console.log("Testing MarketFlow Brevo configuration...");
+        console.log("----------------------------------");
 
+        // Check recipient
+        const testRecipient = process.env.TEST_EMAIL;
+
+        if (!testRecipient) {
+            throw new Error(
+                "Missing TEST_EMAIL in your .env file."
+            );
+        }
+
+        // Verify Brevo connection
         const configured = await verifyEmailConnection();
 
         if (!configured) {
             throw new Error(
-                "Email configuration is incomplete."
+                "Brevo email configuration or connection failed."
             );
         }
 
+        console.log("Brevo connection successful!");
+        console.log("Sending test email to:", testRecipient);
+
+        // Send test email
         const result = await sendEmail({
 
-            // Must be a verified recipient during initial testing.
-            to: process.env.EMAIL_USER,
+            to: testRecipient,
 
-            subject: "MarketFlow - Email Configuration Test",
+            subject: "MarketFlow - Brevo Email Configuration Test",
 
             text: `
 Congratulations!
 
-MarketFlow can now send emails successfully.
+MarketFlow can now send emails using Brevo.
 
-Your email delivery system is working.
+Your email delivery system is working successfully.
+
+MarketFlow can now send account invitations,
+password-reset links and notifications.
             `,
 
             html: `
@@ -55,8 +71,9 @@ Your email delivery system is working.
                     </p>
 
                     <p>
-                        MarketFlow can now send account invitations,
-                        password-reset links and notifications.
+                        MarketFlow is now configured to use Brevo
+                        for account invitations, password-reset links
+                        and notifications.
                     </p>
 
                     <hr>
@@ -75,15 +92,16 @@ Your email delivery system is working.
 
         console.log("----------------------------------");
         console.log("TEST EMAIL SENT SUCCESSFULLY!");
+        console.log("Provider: Brevo");
+        console.log("Recipient:", testRecipient);
         console.log("Message ID:", result.messageId);
         console.log("----------------------------------");
 
     } catch (error) {
 
-        console.error(
-            "TEST EMAIL FAILED:",
-            error.message
-        );
+        console.error("----------------------------------");
+        console.error("TEST EMAIL FAILED:", error.message);
+        console.error("----------------------------------");
 
         process.exitCode = 1;
     }
