@@ -1,4 +1,38 @@
 const db = require("../Database/db");
+const cloudinary = require("../config/cloudinary");
+
+
+// =============================================
+// MARKETFLOW — CLOUDINARY IMAGE UPLOAD
+// =============================================
+
+const uploadProductImage = (fileBuffer) => {
+
+    return new Promise((resolve, reject) => {
+
+        const uploadStream = cloudinary.uploader.upload_stream(
+            {
+                folder: "marketflow/products",
+                resource_type: "image"
+            },
+
+            (error, result) => {
+
+                if (error) {
+                    return reject(error);
+                }
+
+                resolve(result.secure_url);
+
+            }
+        );
+
+        uploadStream.end(fileBuffer);
+
+    });
+
+};
+
 
 
 /* =========================================================================
@@ -547,217 +581,92 @@ exports.getstockintake = async (req, res) => {
 ========================================================================= */
 
 exports.add = async (req, res) => {
-    const user = requireProductManager(req, res);
-
-    if (!user) {
-        return;
-    }
-
-    const {
-        product_name,
-        category,
-        brand,
-        unit,
-        cost_price,
-        selling_price,
-        msrp,
-        description,
-        supplier_name
-    } = req.body;
-
-    const productName =
-        String(product_name || "").trim();
-
-    if (!productName) {
-        return sendAlert(
-            res,
-            "Product name is required.",
-            "/productpages/inventory"
-        );
-    }
-
-    const costPrice =
-        normalizeNumber(cost_price);
-
-    const sellingPrice =
-        normalizeNumber(selling_price);
-
-    if (
-        !Number.isFinite(costPrice) ||
-        costPrice < 0
-    ) {
-        return sendAlert(
-            res,
-            "Invalid cost price.",
-            "/productpages/inventory"
-        );
-    }
-
-    if (
-        !Number.isFinite(sellingPrice) ||
-        sellingPrice < 0
-    ) {
-        return sendAlert(
-            res,
-            "Invalid selling price.",
-            "/productpages/inventory"
-        );
-    }
-
-    let manufacturePrice =
-        nullableString(msrp);
-
-    if (manufacturePrice !== null) {
-        manufacturePrice =
-            normalizeNumber(manufacturePrice);
-
-        if (
-            !Number.isFinite(manufacturePrice) ||
-            manufacturePrice < 0
-        ) {
-            return sendAlert(
-                res,
-                "Invalid MSRP.",
-                "/productpages/inventory"
-            );
-        }
-    }
-
-    const productImage = req.file
-        ? "/uploads/products/" + req.file.filename
-        : null;
-
-    const connection =
-        await db.getConnection();
 
     try {
-        await connection.beginTransaction();
 
-        /* -----------------------------------------------------------------
-           AUTHENTICATED TENANT CONTEXT
-        ----------------------------------------------------------------- */
+        const {
+            product_name,
+            category,
+            brand,
+            unit,
+            cost_price,
+            selling_price,
+            msrp,
+            description,
+            supplier_name
+        } = req.body;
 
-        const businessId =
-            user.business_id;
-
-        const branchId =
-            user.branch_id ?? null;
+        let manufactureprice = msrp;
 
         if (
-            businessId === null ||
-            businessId === undefined
+            manufactureprice === undefined ||
+            manufactureprice === null ||
+            String(manufactureprice).trim() === ""
         ) {
-            await connection.rollback();
+            manufactureprice = null;
+        }
 
-            return sendAlert(
-                res,
-                "Business information is missing.",
-                "/productpages/inventory"
+        // Upload image to Cloudinary
+        let product_image = null;
+
+        if (req.file) {
+            product_image = await uploadProductImage(
+                req.file.buffer
             );
         }
 
-        /* -----------------------------------------------------------------
-           CREATE PRODUCT MASTER
-          ----------------------------------------------------- */
-
-       const { productMasterId } =
-            await createProductMaster(connection, {
-                businessId,
-                productName
-            });
-
-        /* -----------------------------------------------------------------
-           CREATE BRANCH/BUSINESS PRODUCT
-        ----------------------------------------------------------------- */
-
-        const [result] =
-            await connection.query(`
-                INSERT INTO products
-                (
-                    product_master_id,
-                    business_id,
-                    branch_id,
-                    product_name,
-                    category,
-                    brand,
-                    unit,
-                    description,
-                    product_image,
-                    cost_price,
-                    selling_price,
-                    msrp,
-                    supplier_name
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `, [
-                productMasterId,
-                businessId,
-                branchId,
-                productName,
-                nullableString(category),
-                nullableString(brand),
-                nullableString(unit),
-                nullableString(description),
-                productImage,
-                money(costPrice),
-                money(sellingPrice),
-                manufacturePrice === null
-                    ? null
-                    : money(manufacturePrice),
-                nullableString(supplier_name)
-            ]);
-
-        /* -----------------------------------------------------------------
-           CREATE PRODUCT DISCOUNT RECORD
-        ----------------------------------------------------------------- */
-
-        await connection.query(`
-            INSERT INTO product_discount
+        // Save product details
+        await db.query(
+            `INSERT INTO products
             (
-                business_id,
-                branch_id,
-                product_id,
                 product_name,
-                discount
+                category,
+                brand,
+                unit,
+                description,
+                product_image,
+                cost_price,
+                selling_price,
+                msrp,
+                supplier_name
             )
-            VALUES (?, ?, ?, ?, 0)
-        `, [
-            businessId,
-            branchId,
-            result.insertId,
-            productName
-        ]);
-
-        /* -----------------------------------------------------------------
-           COMPLETE TRANSACTION
-        ----------------------------------------------------------------- */
-
-        await connection.commit();
-
-        return sendAlert(
-            res,
-            "Product inserted successfully.",
-            "/productpages/inventory"
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                product_name,
+                category,
+                brand,
+                unit,
+                description,
+                product_image,
+                cost_price,
+                selling_price,
+                manufactureprice,
+                supplier_name
+            ]
         );
+
+        res.send(`
+            <script>
+                alert("Product inserted successfully");
+                window.location.href="/productpages/inventory";
+            </script>
+        `);
 
     } catch (error) {
-        await connection.rollback();
 
-        console.error(
-            "PRODUCT ADD ERROR:",
-            error
-        );
+        console.error("PRODUCT ADD ERROR:", error);
 
-        return sendAlert(
-            res,
-            "Product failed to add.",
-            "/productpages/inventory"
-        );
+        res.status(500).send(`
+            <script>
+                alert("Product failed to add. Please try again.");
+                window.history.back();
+            </script>
+        `);
 
-    } finally {
-        connection.release();
     }
+
 };
+
 
 
 /* =========================================================================
@@ -922,227 +831,115 @@ exports.getallproducts = async (req, res) => {
    UPDATE PRODUCT
 ========================================================================= */
 
+
 exports.updateProduct = async (req, res) => {
-    const user = requireProductManager(req, res);
-
-    if (!user) {
-        return;
-    }
-
-    const {
-        product_id,
-        product_name,
-        category,
-        brand,
-        unit,
-        description,
-        cost_price,
-        selling_price,
-        msrp,
-        supplier_name
-    } = req.body;
-
-    const productId =
-        Number(product_id);
-
-    if (
-        !Number.isInteger(productId) ||
-        productId <= 0
-    ) {
-        return res.status(400).send(
-            "Valid product ID is required."
-        );
-    }
-
-    const productName =
-        String(product_name || "").trim();
-
-    if (!productName) {
-        return res.status(400).send(
-            "Product name is required."
-        );
-    }
-
-    const costPrice =
-        normalizeNumber(cost_price);
-
-    const sellingPrice =
-        normalizeNumber(selling_price);
-
-    if (!Number.isFinite(costPrice) || costPrice < 0) {
-        return res.status(400).send(
-            "Invalid cost price."
-        );
-    }
-
-    if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
-        return res.status(400).send(
-            "Invalid selling price."
-        );
-    }
-
-    let manufacturePrice =
-        nullableString(msrp);
-
-    if (manufacturePrice !== null) {
-        manufacturePrice =
-            normalizeNumber(manufacturePrice);
-
-        if (
-            !Number.isFinite(manufacturePrice) ||
-            manufacturePrice < 0
-        ) {
-            return res.status(400).send(
-                "Invalid MSRP."
-            );
-        }
-    }
-
-    const connection =
-        await db.getConnection();
 
     try {
-        await connection.beginTransaction();
 
-        const productScope =
-            productWriteScope(
-                "p",
-                user,
-                [productId]
-            );
+        const {
+            product_id,
+            product_name,
+            category,
+            brand,
+            unit,
+            description,
+            cost_price,
+            selling_price,
+            msrp,
+            supplier_name
+        } = req.body;
 
-        const [existingProduct] =
-            await connection.query(`
-                SELECT
-                    p.product_id,
-                    p.product_image
-                FROM products p
-                WHERE p.product_id = ?
-                ${productScope.sql}
-                LIMIT 1
-                FOR UPDATE
-            `, productScope.params);
+        if (!product_id) {
+            return res.status(400).send("Product ID is required");
+        }
+
+        // Handle MSRP
+        let manufactureprice = msrp;
+
+        if (
+            manufactureprice === undefined ||
+            manufactureprice === null ||
+            String(manufactureprice).trim() === ""
+        ) {
+            manufactureprice = null;
+        }
+
+        // Get existing product image
+        const [existingProduct] = await db.query(
+            `SELECT product_image
+             FROM products
+             WHERE product_id = ?`,
+            [product_id]
+        );
 
         if (existingProduct.length === 0) {
-            await connection.rollback();
-
-            return res.status(404).send(
-                "Product not found."
-            );
+            return res.status(404).send("Product not found");
         }
 
-        let productImage =
-            existingProduct[0].product_image;
+        // Preserve existing image
+        let productImage = existingProduct[0].product_image;
 
+        // Upload replacement image if provided
         if (req.file) {
-            productImage =
-                "/uploads/products/" +
-                req.file.filename;
-        }
 
-        await connection.query(`
-            UPDATE products p
-            SET
-                p.product_name = ?,
-                p.category = ?,
-                p.brand = ?,
-                p.unit = ?,
-                p.description = ?,
-                p.product_image = ?,
-                p.cost_price = ?,
-                p.selling_price = ?,
-                p.msrp = ?,
-                p.supplier_name = ?
-            WHERE p.product_id = ?
-            ${productScope.sql}
-        `, [
-            productName,
-            nullableString(category),
-            nullableString(brand),
-            nullableString(unit),
-            nullableString(description),
-            productImage,
-            money(costPrice),
-            money(sellingPrice),
-            manufacturePrice === null
-                ? null
-                : money(manufacturePrice),
-            nullableString(supplier_name),
-            productId,
-            ...productScope.params.slice(1)
-        ]);
-
-        const discountScope =
-            productWriteScope(
-                "pd",
-                user,
-                [productId]
+            productImage = await uploadProductImage(
+                req.file.buffer
             );
 
-        const [discountRows] =
-            await connection.query(`
-                SELECT
-                    pd.discount_id
-                FROM product_discount pd
-                WHERE pd.product_id = ?
-                ${discountScope.sql}
-                ORDER BY pd.discount_id DESC
-                LIMIT 1
-                FOR UPDATE
-            `, discountScope.params);
-
-        if (discountRows.length > 0) {
-            await connection.query(`
-                UPDATE product_discount pd
-                SET pd.product_name = ?
-                WHERE pd.discount_id = ?
-            `, [
-                productName,
-                discountRows[0].discount_id
-            ]);
-        } else {
-            await connection.query(`
-                INSERT INTO product_discount
-                (
-                    business_id,
-                    branch_id,
-                    product_id,
-                    product_name,
-                    discount
-                )
-                VALUES (?, ?, ?, ?, 0)
-            `, [
-                user.business_id,
-                user.branch_id || null,
-                productId,
-                productName
-            ]);
         }
 
-        await connection.commit();
-
-        return sendAlert(
-            res,
-            "Product is updated successfully.",
-            "/productpages/products"
+        // Update product
+        await db.query(
+            `UPDATE products
+             SET
+                product_name = ?,
+                category = ?,
+                brand = ?,
+                unit = ?,
+                description = ?,
+                product_image = ?,
+                cost_price = ?,
+                selling_price = ?,
+                msrp = ?,
+                supplier_name = ?
+             WHERE product_id = ?`,
+            [
+                product_name,
+                category,
+                brand,
+                unit,
+                description,
+                productImage,
+                cost_price,
+                selling_price,
+                manufactureprice,
+                supplier_name,
+                product_id
+            ]
         );
+
+        res.send(`
+            <script>
+                alert("Product is updated successfully");
+                window.location.href="/productpages/products";
+            </script>
+        `);
 
     } catch (error) {
-        await connection.rollback();
 
-        console.error(
-            "UPDATE PRODUCT ERROR:",
-            error
-        );
+        console.error("UPDATE PRODUCT ERROR:", error);
 
-        return res.status(500).send(
-            "Update failed."
-        );
+        res.status(500).send(`
+            <script>
+                alert("Product update failed. Please try again.");
+                window.history.back();
+            </script>
+        `);
 
-    } finally {
-        connection.release();
     }
+
 };
+
 
 
 /* =========================================================================
