@@ -247,7 +247,3 @@ event.stopPropagation(); // This will prevent bubbling the event higher in the h
  set "NODE_EXTRA_CA_CERTS=C:\Users\enoch\OneDrive\Desktop\MailShield.pem" && set "NODE_USE_SYSTEM_CA=1" && node -e "const tls=require('node:tls');const s=tls.connect({host:'smtp.gmail.com',port:465,servername:'smtp.gmail.com'},()=>{console.log('TLS CONNECTION SUCCESSFUL');console.log('Authorized:',s.authorized);console.log('Certificate issuer:',s.getPeerCertificate().issuer);s.end()});s.on('error',e=>console.error('TLS ERROR:',e.code,e.message));"
  np        
 
-
-
- 
-      
