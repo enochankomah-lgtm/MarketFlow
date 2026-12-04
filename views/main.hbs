@@ -293,14 +293,38 @@
         </section>
     </main>
 
+    <!-- MOBILE CART DOCK: always available while browsing a long catalogue -->
+    <div class="mf-mobile-cart-dock" id="mobileCartDock">
+        <button
+            type="button"
+            class="mf-mobile-cart-trigger"
+            id="mobileCartOpen"
+            aria-controls="purchasepoint"
+            aria-expanded="false">
+            <span class="mf-mobile-cart-trigger-icon" aria-hidden="true">🛒</span>
+            <span class="mf-mobile-cart-trigger-copy">
+                <strong>View cart <span id="mobileCartCount">0</span></strong>
+                <small>Tap to review items and checkout</small>
+            </span>
+            <strong class="mf-mobile-cart-total">GH₵ <span id="mobileCartTotal">{{grandTotal}}</span></strong>
+        </button>
+    </div>
+
     <!-- CART / PAYMENT PANEL -->
-    <aside class="purchasepoint" aria-label="Current sale">
+    <aside class="purchasepoint" id="purchasepoint" aria-label="Current sale">
         <section class="salesreview">
             <div class="cartstyle">
                 <div>
                     <span class="section-kicker">CURRENT SALE</span>
                     <h5>Cart</h5>
                 </div>
+                    <button
+                        type="button"
+                        class="mf-mobile-cart-close"
+                        id="mobileCartClose"
+                        aria-label="Close cart">
+                        <span aria-hidden="true">×</span>
+                    </button>
 
                 <form
                     action="/productpages/clearCart"
@@ -1704,6 +1728,17 @@
                 </div>
             </div>
 
+            <!-- PAYMENT METHOD BREAKDOWN -->
+            <div class="receipt-payment-breakdown" id="receiptPaymentBreakdown">
+
+                <h4>Payment Breakdown</h4>
+
+                <div id="receiptPaymentBreakdownRows">
+                    <!-- Payment rows will be inserted by main.js -->
+                </div>
+
+            </div>
+
             <div
                 id="mobileMoneyReceiptDetails"
                 class="mobile-money-receipt-details"
@@ -2445,7 +2480,74 @@
         });
     </script>
     <script>
+        // Mobile cart drawer: presentation only. Existing checkout and cart
+        // handlers remain untouched.
+        document.addEventListener("DOMContentLoaded", function () {
+            const openButton = document.getElementById("mobileCartOpen");
+            const closeButton = document.getElementById("mobileCartClose");
+            const cartPanel = document.getElementById("purchasepoint");
+            const cartCount = document.getElementById("mobileCartCount");
+            const cartTotal = document.getElementById("mobileCartTotal");
+            const dock = document.getElementById("mobileCartDock");
 
-</script>
+            if (!openButton || !closeButton || !cartPanel || !dock) return;
+
+            function updateMobileCartSummary() {
+                const rows = cartPanel.querySelectorAll(
+                    ".salesbody tr:not(.empty-cart-row)"
+                );
+                if (cartCount) cartCount.textContent = String(rows.length);
+
+                const totalSource =
+                    document.getElementById("amountPayable") ||
+                    cartPanel.querySelector(".grand-total span:last-child");
+
+                if (totalSource && cartTotal) {
+                    cartTotal.textContent = totalSource.textContent.trim();
+                }
+            }
+
+            function setCartOpen(isOpen) {
+                document.body.classList.toggle("mf-cart-open", isOpen);
+                openButton.setAttribute("aria-expanded", String(isOpen));
+                cartPanel.setAttribute("aria-hidden", String(!isOpen));
+                dock.setAttribute("aria-hidden", String(isOpen));
+
+                if (isOpen) {
+                    closeButton.focus({ preventScroll: true });
+                } else {
+                    openButton.focus({ preventScroll: true });
+                }
+            }
+
+            openButton.addEventListener("click", function () {
+                updateMobileCartSummary();
+                setCartOpen(true);
+            });
+
+            closeButton.addEventListener("click", function () {
+                setCartOpen(false);
+            });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" &&
+                    document.body.classList.contains("mf-cart-open")) {
+                    setCartOpen(false);
+                }
+            });
+
+            // Update the dock if the existing cart rows or totals are changed
+            // by the application's current cart-rendering code.
+            const observer = new MutationObserver(updateMobileCartSummary);
+            observer.observe(cartPanel, {
+                childList: true,
+                subtree: true,
+                characterData: true
+            });
+
+            updateMobileCartSummary();
+            cartPanel.setAttribute("aria-hidden", "true");
+        });
+    </script>
 </body>
 </html>

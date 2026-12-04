@@ -1525,6 +1525,11 @@ function showReceipt(receipt) {
 
     currentReceipt =   receipt;
 
+    console.log(
+    "MARKETFLOW RECEIPT DATA:",
+    JSON.stringify(receipt, null, 2)
+);
+
     const invoice = getElement("receiptInvoice");
 
     const date = getElement("receiptDate");
@@ -1617,8 +1622,10 @@ function showReceipt(receipt) {
     }
 
     renderReceiptItems(
-        receipt.items || []
+    receipt.items || []
     );
+
+    renderReceiptPaymentBreakdown(receipt);
 
     renderMomoReceiptDetails(
         receipt
@@ -1632,6 +1639,166 @@ function showReceipt(receipt) {
             "flex";
     }
 }
+
+/* =====================================================
+   RECEIPT PAYMENT BREAKDOWN
+===================================================== */
+
+function renderReceiptPaymentBreakdown(receipt) {
+
+    const container =
+        getElement("receiptPaymentBreakdown");
+
+    const rowsContainer =
+        getElement("receiptPaymentBreakdownRows");
+
+    if (!container || !rowsContainer) {
+        console.warn(
+            "Receipt payment breakdown elements were not found."
+        );
+        return;
+    }
+
+    rowsContainer.innerHTML = "";
+
+    const payments = Array.isArray(receipt.payments)
+        ? receipt.payments
+        : [];
+
+    // Group confirmed and pending payments separately.
+    const paidByMethod = new Map();
+    const pendingByMethod = new Map();
+
+    let totalPaid = 0;
+
+    payments.forEach(payment => {
+
+        const status = String(
+            payment.payment_status || ""
+        ).trim().toLowerCase();
+
+        const methodName = String(
+            payment.payment_method ||
+            payment.method ||
+            "Other Payment"
+        ).trim();
+
+        const methodKey = methodName.toLowerCase();
+
+        const amount = Math.max(
+            0,
+            Number(
+                payment.amount ??
+                payment.payment_amount ??
+                payment.amount_paid ??
+                0
+            ) || 0
+        );
+
+        const changeGiven = Math.max(
+            0,
+            Number(payment.change_given || 0) || 0
+        );
+
+        if (status === "paid") {
+
+            // Count only money actually received.
+            const receivedAmount = Math.max(
+                0,
+                amount - changeGiven
+            );
+
+            if (receivedAmount <= 0) {
+                return;
+            }
+
+            const previous =
+                paidByMethod.get(methodKey) || {
+                    name: methodName,
+                    amount: 0
+                };
+
+            previous.amount += receivedAmount;
+
+            paidByMethod.set(methodKey, previous);
+
+            totalPaid += receivedAmount;
+
+        } else if (status === "pending") {
+
+            // Pending payments are displayed separately.
+            // They are never added to Total Paid.
+            if (amount <= 0) {
+                return;
+            }
+
+            const previous =
+                pendingByMethod.get(methodKey) || {
+                    name: methodName,
+                    amount: 0
+                };
+
+            previous.amount += amount;
+
+            pendingByMethod.set(methodKey, previous);
+        }
+
+        // Failed, cancelled, rejected and refunded payments
+        // are intentionally excluded.
+    });
+
+    function appendPaymentRow(label, amount, className = "") {
+
+        const row = document.createElement("div");
+
+        row.className =
+            "receipt-payment-line " + className;
+
+        const method = document.createElement("span");
+        method.textContent = label;
+
+        const value = document.createElement("strong");
+        value.textContent = "GH₵ " + money(amount);
+
+        row.appendChild(method);
+        row.appendChild(value);
+
+        rowsContainer.appendChild(row);
+    }
+
+    // Display confirmed payments first.
+    paidByMethod.forEach(payment => {
+
+        appendPaymentRow(
+            payment.name,
+            payment.amount
+        );
+
+    });
+
+    // Display pending payments separately.
+    pendingByMethod.forEach(payment => {
+
+        appendPaymentRow(
+            payment.name + " (Pending)",
+            payment.amount,
+            "receipt-payment-pending"
+        );
+
+    });
+
+    // Always show the confirmed amount received.
+    appendPaymentRow(
+        "Total Paid",
+        totalPaid,
+        "receipt-payment-total"
+    );
+
+    // Hide the section only when there are no payments.
+    container.style.display =
+        payments.length ? "" : "none";
+}
+
 
 function renderReceiptItems(items) {
     const container =
@@ -1730,64 +1897,87 @@ function renderMomoReceiptDetails(receipt) {
     const details = getElement(
             "mobileMoneyReceiptDetails"
         );
+        const paymentMethod = String(
+            receipt.payment_method || ""
+        ).trim().toLowerCase();
 
-    const paymentMethod = String(receipt.payment_method || "").toLowerCase();
-    const isMomo = paymentMethod === "mobile money" || paymentMethod === "split payment" || paymentMethod === "Cash";
-    
-    if (!isMomo) {
-        if (details) {
-            details.style.display =
-                "none";
-        }
-        return;
-    }
-
-    if (details) {
-        details.style.display =
-            "";
-    }
-
-    if (network) {
-        network.textContent =
+        const hasMomoDetails = Boolean(
             receipt.network ||
             receipt.momo_network ||
-            "---";
-    }
-
-    if (phone) {
-        phone.textContent =
             receipt.phone ||
             receipt.momo_phone ||
-            "---";
-    }
-
-    if (reference) {
-        reference.textContent =
             receipt.transaction_ref ||
-            receipt.reference ||
-            "---";
-    }
+            receipt.reference
+        );
 
-    if (status) {
-        status.textContent =
-            receipt.payment_status ||
-            "Paid";
-    }
-}
+        const hasMomoPayment = Array.isArray(receipt.payments) &&
+            receipt.payments.some(payment =>
+                String(
+                    payment.payment_method ||
+                    payment.method ||
+                    ""
+                ).trim().toLowerCase().includes("mobile money")
+            );
 
-/* =====================================================
-   CLOSE RECEIPT
-===================================================== */
+        const isMomo =
+            paymentMethod === "mobile money" ||
+            hasMomoDetails ||
+            hasMomoPayment;
+            
+            if (!isMomo || !hasMomoDetails) {
+                if (details) {
+                    details.style.display =
+                        "none";
+                }
+                return;
+            }
 
-function closeReceiptModal() {
-    const modal =
-        getElement("receiptModal");
+            if (details) {
+                details.style.display =
+                    "";
+            }
 
-    if (modal) {
-        modal.style.display =
-            "none";
-    }
-}
+            if (network) {
+                network.textContent =
+                    receipt.network ||
+                    receipt.momo_network ||
+                    "---";
+            }
+
+            if (phone) {
+                phone.textContent =
+                    receipt.phone ||
+                    receipt.momo_phone ||
+                    "---";
+            }
+
+            if (reference) {
+                reference.textContent =
+                    receipt.transaction_ref ||
+                    receipt.reference ||
+                    "---";
+            }
+
+            if (status) {
+                status.textContent =
+                    receipt.payment_status ||
+                    "Paid";
+            }
+        }
+
+        /* =====================================================
+        CLOSE RECEIPT
+        ===================================================== */
+
+        function closeReceiptModal() {
+            const modal =
+                getElement("receiptModal");
+
+            if (modal) {
+                modal.style.display =
+                    "none";
+            }
+        }
 
 /* =====================================================
    MONEY

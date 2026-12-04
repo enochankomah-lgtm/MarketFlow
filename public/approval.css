@@ -1,0 +1,810 @@
+
+        * {
+            box-sizing: border-box;
+        }
+
+
+        body {
+
+            margin: 0;
+
+            font-family:
+                Arial,
+                Helvetica,
+                sans-serif;
+
+            background: #f4f7fb;
+
+            color: #172033;
+        }
+
+
+        .approval-page {
+
+            min-height: 100vh;
+
+            padding: 30px;
+        }
+
+
+        .approval-container {
+
+            max-width: 1250px;
+
+            margin: 0 auto;
+        }
+
+
+        /* =========================================================
+           HEADER
+        ========================================================= */
+
+        .page-header {
+
+            background: #ffffff;
+
+            border-radius: 16px;
+
+            padding: 24px 28px;
+
+            margin-bottom: 20px;
+
+            border: 1px solid #e4e9f0;
+
+            display: flex;
+
+            justify-content: space-between;
+
+            align-items: center;
+
+            gap: 20px;
+
+            box-shadow:
+                0 4px 18px rgba(0,0,0,0.05);
+        }
+
+
+        .page-title {
+
+            margin: 0 0 6px;
+
+            font-size: 26px;
+
+            font-weight: 700;
+        }
+
+
+        .page-description {
+
+            margin: 0;
+
+            color: #687386;
+
+            font-size: 14px;
+        }
+
+
+        .admin-badge {
+
+            background: #eef4ff;
+
+            color: #315dcc;
+
+            padding: 10px 15px;
+
+            border-radius: 10px;
+
+            font-size: 14px;
+
+            font-weight: 600;
+        }
+
+
+        /* =========================================================
+           SUMMARY
+        ========================================================= */
+
+        .summary-grid {
+
+            display: grid;
+
+            grid-template-columns:
+                repeat(4, 1fr);
+
+            gap: 15px;
+
+            margin-bottom: 20px;
+        }
+
+
+        .summary-card {
+
+            background: #ffffff;
+
+            border: 1px solid #e4e9f0;
+
+            border-radius: 14px;
+
+            padding: 20px;
+
+            box-shadow:
+                0 3px 14px rgba(0,0,0,0.04);
+        }
+
+
+        .summary-label {
+
+            display: block;
+
+            color: #718096;
+
+            font-size: 13px;
+
+            margin-bottom: 8px;
+        }
+
+
+        .summary-number {
+
+            font-size: 25px;
+
+            font-weight: 700;
+        }
+
+
+        /* =========================================================
+           FILTER BAR
+        ========================================================= */
+
+        .filter-bar {
+
+            background: #ffffff;
+
+            border: 1px solid #e4e9f0;
+
+            border-radius: 14px;
+
+            padding: 15px;
+
+            margin-bottom: 20px;
+
+            display: flex;
+
+            gap: 10px;
+
+            flex-wrap: wrap;
+        }
+
+
+        .filter-button {
+
+            border: 0;
+
+            background: #f1f4f8;
+
+            color: #4a5568;
+
+            padding: 10px 17px;
+
+            border-radius: 9px;
+
+            cursor: pointer;
+
+            font-weight: 600;
+        }
+
+
+        .filter-button.active {
+
+            background: #315dcc;
+
+            color: #ffffff;
+        }
+
+
+        /* =========================================================
+           REQUEST LIST
+        ========================================================= */
+
+        .requests-container {
+
+            display: flex;
+
+            flex-direction: column;
+
+            gap: 15px;
+        }
+
+
+        .request-card {
+
+            background: #ffffff;
+
+            border: 1px solid #e2e8f0;
+
+            border-radius: 16px;
+
+            overflow: hidden;
+
+            box-shadow:
+                0 3px 14px rgba(0,0,0,0.04);
+        }
+
+
+        .request-top {
+
+            padding: 18px 20px;
+
+            display: flex;
+
+            justify-content: space-between;
+
+            align-items: center;
+
+            border-bottom: 1px solid #edf0f4;
+
+            gap: 15px;
+        }
+
+
+        .invoice {
+
+            font-size: 17px;
+
+            font-weight: 700;
+        }
+
+
+        .request-date {
+
+            font-size: 12px;
+
+            color: #718096;
+
+            margin-top: 5px;
+        }
+
+
+        .status {
+
+            padding: 7px 12px;
+
+            border-radius: 30px;
+
+            font-size: 12px;
+
+            font-weight: 700;
+        }
+
+
+        .status-pending {
+
+            background: #fff4d6;
+
+            color: #946200;
+        }
+
+
+        .status-approved {
+
+            background: #def7e8;
+
+            color: #147a42;
+        }
+
+
+        .status-rejected {
+
+            background: #ffe1e1;
+
+            color: #b42318;
+        }
+
+
+        .status-settled {
+
+            background: #e5e9ff;
+
+            color: #3949ab;
+        }
+
+
+        .request-body {
+
+            padding: 20px;
+        }
+
+
+        .request-grid {
+
+            display: grid;
+
+            grid-template-columns:
+                repeat(4, 1fr);
+
+            gap: 18px;
+
+            margin-bottom: 20px;
+        }
+
+
+        .detail-label {
+
+            display: block;
+
+            font-size: 12px;
+
+            color: #718096;
+
+            margin-bottom: 5px;
+        }
+
+
+        .detail-value {
+
+            font-weight: 600;
+
+            color: #1f2937;
+        }
+
+
+        .amount {
+
+            font-size: 20px;
+
+            font-weight: 700;
+        }
+
+
+        .request-actions {
+
+            border-top: 1px solid #edf0f4;
+
+            padding-top: 18px;
+
+            display: flex;
+
+            align-items: flex-end;
+
+            gap: 12px;
+
+            flex-wrap: wrap;
+        }
+
+
+        .amount-field {
+
+            width: 190px;
+        }
+
+
+        .amount-field label {
+
+            display: block;
+
+            font-size: 12px;
+
+            color: #718096;
+
+            margin-bottom: 6px;
+        }
+
+
+        .amount-field input {
+
+            width: 100%;
+
+            padding: 11px 12px;
+
+            border: 1px solid #ccd4df;
+
+            border-radius: 9px;
+
+            outline: none;
+        }
+
+
+        .amount-field input:focus {
+
+            border-color: #315dcc;
+        }
+
+
+        .action-button {
+
+            border: 0;
+
+            padding: 11px 18px;
+
+            border-radius: 9px;
+
+            cursor: pointer;
+
+            font-weight: 700;
+        }
+
+
+        .approve-button {
+
+            background: #16834b;
+
+            color: white;
+        }
+
+
+        .approve-button:hover {
+
+            background: #116b3c;
+        }
+
+
+        .reject-button {
+
+            background: #c93636;
+
+            color: white;
+        }
+
+
+        .reject-button:hover {
+
+            background: #a92b2b;
+        }
+
+
+        .action-button:disabled {
+
+            opacity: 0.6;
+
+            cursor: not-allowed;
+        }
+
+        .settle-button {
+
+            background: #3949ab;
+
+            color: white;
+        }
+
+
+        .settle-button:hover {
+
+            background: #303f9f;
+        }
+
+
+        /* =========================================================
+           APPROVAL INFORMATION
+        ========================================================= */
+
+        .decision-box {
+
+            margin-top: 15px;
+
+            padding: 13px 15px;
+
+            border-radius: 9px;
+
+            background: #f7f9fc;
+
+            font-size: 13px;
+
+            color: #596579;
+        }
+
+
+        .decision-box strong {
+
+            color: #202938;
+        }
+
+
+        /* =========================================================
+           EMPTY STATE
+        ========================================================= */
+
+        .empty-state {
+
+            background: #ffffff;
+
+            border: 1px solid #e4e9f0;
+
+            border-radius: 16px;
+
+            padding: 60px 20px;
+
+            text-align: center;
+
+            color: #718096;
+        }
+
+
+        .empty-icon {
+
+            font-size: 42px;
+
+            margin-bottom: 12px;
+        }
+
+
+        .empty-title {
+
+            color: #263143;
+
+            font-size: 18px;
+
+            font-weight: 700;
+
+            margin-bottom: 5px;
+        }
+
+
+        /* =========================================================
+           LOADING / TOAST
+        ========================================================= */
+
+        .page-message {
+
+            position: fixed;
+
+            right: 25px;
+
+            bottom: 25px;
+
+            min-width: 280px;
+
+            max-width: 400px;
+
+            padding: 15px 18px;
+
+            border-radius: 10px;
+
+            color: white;
+
+            font-weight: 600;
+
+            display: none;
+
+            z-index: 9999;
+
+            box-shadow:
+                0 8px 30px rgba(0,0,0,0.2);
+        }
+
+
+        .page-message.success {
+
+            background: #16834b;
+        }
+
+
+        .page-message.error {
+
+            background: #c93636;
+        }
+
+
+        /* =========================================================
+           RESPONSIVE
+        ========================================================= */
+
+        @media (max-width: 900px) {
+
+            .summary-grid {
+
+                grid-template-columns:
+                    repeat(2, 1fr);
+            }
+
+
+            .request-grid {
+
+                grid-template-columns:
+                    repeat(2, 1fr);
+            }
+        }
+
+
+        @media (max-width: 600px) {
+
+            .approval-page {
+
+                padding: 15px;
+            }
+
+
+            .page-header {
+
+                align-items: flex-start;
+
+                flex-direction: column;
+            }
+
+
+            .summary-grid {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .request-grid {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .request-top {
+
+                align-items: flex-start;
+
+                flex-direction: column;
+            }
+
+
+            .amount-field {
+
+                width: 100%;
+            }
+
+
+            .action-button {
+
+                width: 100%;
+            }
+        }
+
+
+/* CREDIT NOTES AND BALANCES */
+
+.note-box {
+    margin: 15px 0;
+    padding: 14px 16px;
+    background: #f7f9fc;
+    border: 1px solid #e4e9f0;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.note-box strong {
+    display: block;
+    margin-bottom: 5px;
+    color: #263143;
+}
+
+.request-note {
+    border-left: 4px solid #315dcc;
+}
+
+.admin-note {
+    border-left: 4px solid #16834b;
+}
+
+.status-partially-settled {
+    background: #fff0dc;
+    color: #97520b;
+}
+
+.balance-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.balance-item {
+    padding: 14px;
+    background: #f7f9fc;
+    border: 1px solid #e4e9f0;
+    border-radius: 10px;
+}
+
+.balance-item span {
+    display: block;
+    font-size: 12px;
+    color: #718096;
+    margin-bottom: 7px;
+}
+
+.balance-item strong {
+    font-size: 19px;
+    color: #202938;
+}
+
+.repayment-history {
+    margin-top: 20px;
+    overflow-x: auto;
+}
+
+.repayment-history h3 {
+    font-size: 15px;
+    margin-bottom: 12px;
+}
+
+.repayment-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+}
+
+.repayment-table th,
+.repayment-table td {
+    text-align: left;
+    padding: 11px;
+    border-bottom: 1px solid #edf0f4;
+    font-size: 13px;
+}
+
+.repayment-table th {
+    background: #f7f9fc;
+    color: #596579;
+}
+
+.payment-paid {
+    color: #16834b;
+    font-weight: 700;
+}
+
+.payment-pending {
+    color: #946200;
+    font-weight: 700;
+}
+
+.repayment-form {
+    margin-top: 18px;
+    padding: 18px;
+    background: #f7f9fc;
+    border: 1px solid #e4e9f0;
+    border-radius: 12px;
+}
+
+.repayment-form h3 {
+    margin: 0 0 15px;
+    font-size: 16px;
+}
+
+.repayment-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.repayment-field label {
+    display: block;
+    font-size: 12px;
+    color: #596579;
+    margin-bottom: 6px;
+}
+
+.repayment-field input,
+.repayment-field select,
+.repayment-field textarea {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid #ccd4df;
+    border-radius: 8px;
+    background: #fff;
+    outline: none;
+}
+
+.repayment-field input:focus,
+.repayment-field select:focus,
+.repayment-field textarea:focus {
+    border-color: #315dcc;
+}
+
+.repayment-field textarea {
+    resize: vertical;
+    min-height: 65px;
+}
+
+.repayment-submit {
+    margin-top: 15px;
+}
+
+@media (max-width: 600px) {
+    .balance-grid,
+    .repayment-fields {
+        grid-template-columns: 1fr;
+    }
+}

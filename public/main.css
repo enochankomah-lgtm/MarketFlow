@@ -17,7 +17,7 @@
     --mf-red: #dc2626;
 
     --mf-bg: #f5f8f6;
-    --mf-surface: #0d0475;
+    --mf-surface: #ffffff;
     --mf-surface-soft: #f8fbf9;
     --mf-border: #dfe8e1;
     --mf-text: #26332a;
@@ -7759,5 +7759,1238 @@ button:disabled,
     .main-navbar .logout-btn > span,
     .main-navbar .logout-btn .button-text {
         max-width: 55px;
+    }
+}
+
+/* =====================================================================
+   MARKETFLOW HYBRID POS LAYOUT — MOBILE CATALOGUE + PERSISTENT CART
+   This final layer intentionally supersedes earlier mobile layout rules.
+   Desktop/tablet-wide checkout layout remains unchanged.
+   ===================================================================== */
+
+:root {
+    --mf-green: #0b6517;
+    --mf-green-dark: #084b10;
+    --mf-green-soft: #eaf7ec;
+    --mf-green-light: #f3fbf4;
+    --mf-blue: #1d4ed8;
+    --mf-blue-soft: #eff5ff;
+    --mf-bg: #f4f8f5;
+    --mf-surface: #ffffff;
+    --mf-surface-soft: #f8fbf9;
+    --mf-border: #dfe8e1;
+    --mf-text: #26332a;
+    --mf-muted: #718076;
+}
+
+/* Not displayed on desktop; desktop keeps its existing fixed checkout panel. */
+.mf-mobile-cart-dock,
+.mf-mobile-cart-close {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    html,
+    body {
+        width: 100%;
+        min-width: 320px;
+        height: 100%;
+        min-height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+
+    body {
+        position: relative;
+        background: var(--mf-bg);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+                     BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    /* Keep the compact header, categories and shortcuts in the top region. */
+    .main-navbar {
+        position: relative;
+        inset: auto;
+        z-index: 20;
+        width: 100%;
+        flex: 0 0 auto;
+    }
+
+    .category-card {
+        position: relative;
+        inset: auto;
+        width: calc(100% - 20px);
+        height: auto;
+        min-height: 0;
+        max-height: 150px;
+        margin: 8px 10px 0;
+        overflow: hidden;
+    }
+
+    .category-item {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 7px;
+        max-width: 100%;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overscroll-behavior-x: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x;
+        scrollbar-width: thin;
+    }
+
+    .category-row {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .category-footer {
+        display: block !important;
+    }
+
+    .shortcut-toolbar {
+        position: relative;
+        inset: auto;
+        width: calc(100% - 20px);
+        margin: 8px 10px 0;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        flex: 0 0 auto;
+    }
+
+    .shortcut-btn {
+        min-height: 44px;
+    }
+
+    /* The catalogue is the main browsing viewport. A 1,000-item list
+       scrolls here, while the cart control remains outside this viewport. */
+    .products-container {
+        position: relative;
+        inset: auto;
+        display: block;
+        width: calc(100% - 20px);
+        height: auto;
+        min-height: 150px;
+        max-height: calc(100dvh - 445px);
+        margin: 8px 10px 82px;
+        padding: 3px 2px 14px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        scrollbar-width: thin;
+        scrollbar-color: #b8c9bd transparent;
+    }
+
+    .products {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 9px;
+    }
+
+    .product-card {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 205px;
+        overflow: hidden;
+        border: 1px solid var(--mf-border);
+        border-radius: 13px;
+        background: var(--mf-surface);
+        box-shadow: 0 2px 9px rgba(20, 55, 30, .055);
+    }
+
+    .product-image-container {
+        height: 78px;
+        min-height: 78px;
+        flex: 0 0 78px;
+    }
+
+    .product-card .content {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        padding: 8px;
+        gap: 3px;
+    }
+
+    .product-name {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        font-size: 12px;
+        line-height: 1.3;
+    }
+
+    .product-card .price {
+        margin-top: 3px;
+        font-size: 12px;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .stock-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        margin-top: auto;
+        padding-top: 7px;
+    }
+
+    .stock-btn small {
+        font-size: 9px;
+    }
+
+    .add-btn {
+        width: 100%;
+        min-height: 35px;
+        padding: 6px;
+        font-size: 11px;
+    }
+
+    /* Persistent cart action, always reachable while products are scrolling. */
+    .mf-mobile-cart-dock {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 1090;
+        display: block;
+        padding: 9px 10px calc(9px + env(safe-area-inset-bottom));
+        border-top: 1px solid rgba(223, 232, 225, .95);
+        background: rgba(255, 255, 255, .97);
+        box-shadow: 0 -5px 22px rgba(15, 40, 20, .12);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        transition: opacity .2s ease, transform .2s ease;
+    }
+
+    .mf-mobile-cart-trigger {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        min-height: 52px;
+        padding: 8px 13px;
+        border: 0;
+        border-radius: 13px;
+        color: #fff;
+        background: linear-gradient(110deg, var(--mf-green-dark), var(--mf-green));
+        text-align: left;
+        box-shadow: 0 4px 12px rgba(11, 101, 23, .18);
+    }
+
+    .mf-mobile-cart-trigger-icon {
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        flex: 0 0 36px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, .16);
+        font-size: 17px;
+    }
+
+    .mf-mobile-cart-trigger-copy {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        gap: 2px;
+    }
+
+    .mf-mobile-cart-trigger-copy strong {
+        color: #fff;
+        font-size: 13px;
+        line-height: 1.2;
+    }
+
+    .mf-mobile-cart-trigger-copy small {
+        color: rgba(255, 255, 255, .82);
+        font-size: 10px;
+        line-height: 1.2;
+    }
+
+    .mf-mobile-cart-total {
+        flex: 0 0 auto;
+        color: #fff;
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    /* Checkout becomes a bottom drawer. It is closed by default and
+       does not consume catalogue space. */
+    .purchasepoint {
+        position: fixed !important;
+        inset: auto 0 0 !important;
+        z-index: 1100 !important;
+        display: flex !important;
+        flex-direction: column;
+        width: 100% !important;
+        height: min(86dvh, 760px) !important;
+        min-height: 0 !important;
+        max-height: 86dvh !important;
+        margin: 0 !important;
+        padding: 12px 12px calc(12px + env(safe-area-inset-bottom)) !important;
+        overflow: hidden !important;
+        border: 1px solid var(--mf-border) !important;
+        border-bottom: 0 !important;
+        border-radius: 19px 19px 0 0 !important;
+        background: var(--mf-surface) !important;
+        box-shadow: 0 -12px 40px rgba(15, 40, 20, .22) !important;
+        transform: translateY(calc(100% + 24px));
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform .28s cubic-bezier(.2, .75, .25, 1),
+                    visibility .28s ease;
+        will-change: transform;
+    }
+
+    body.mf-cart-open .purchasepoint {
+        transform: translateY(0);
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    body.mf-cart-open .mf-mobile-cart-dock {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(12px);
+    }
+
+    body.mf-cart-open {
+        overflow: hidden;
+    }
+
+    .mf-mobile-cart-close {
+        display: inline-grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        flex: 0 0 36px;
+        margin-left: auto;
+        border: 1px solid var(--mf-border);
+        border-radius: 10px;
+        color: var(--mf-text);
+        background: var(--mf-surface-soft);
+        font-size: 24px;
+        line-height: 1;
+    }
+
+    .purchasepoint .cartstyle {
+        flex: 0 0 auto;
+        align-items: center;
+        padding-bottom: 9px;
+    }
+
+    .purchasepoint .cartstyle h5 {
+        font-size: 18px;
+    }
+
+    .purchasepoint .salesreview {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 130px;
+        overflow: hidden;
+    }
+
+    .purchasepoint .table-scroll {
+        flex: 1 1 auto;
+        min-height: 100px;
+        max-height: none;
+        overflow: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .purchasepoint .purchase_ite {
+        width: 100%;
+        min-width: 520px;
+    }
+
+    .purchasepoint .subtotalinfo,
+    .purchasepoint .payment-section,
+    .purchasepoint .payment-methods {
+        flex: 0 0 auto;
+    }
+
+    .purchasepoint .subtotalinfo {
+        margin-top: 9px;
+    }
+
+    .purchasepoint .cart-summary {
+        padding: 9px 11px;
+    }
+
+    .purchasepoint .summary-row {
+        min-height: 27px;
+    }
+
+    .purchasepoint .summary-row.grand-total {
+        min-height: 36px;
+        font-size: 17px;
+    }
+
+    .purchasepoint .summary-row.grand-total span:last-child {
+        font-size: 19px;
+    }
+
+    .purchasepoint .payment-section {
+        margin-top: 9px;
+    }
+
+    .purchasepoint .payment-top {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .purchasepoint .amount-section {
+        padding: 9px;
+    }
+
+    .purchasepoint .amount-section h2 {
+        font-size: 21px;
+    }
+
+    .purchasepoint .payment-row {
+        gap: 4px;
+    }
+
+    .purchasepoint .payment-row input,
+    .purchasepoint .payment-row .form-control {
+        min-height: 36px;
+    }
+
+    .purchasepoint .payment-methods {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 9px;
+    }
+
+    .purchasepoint .payment-btn {
+        min-width: 0;
+        min-height: 43px;
+        padding: 7px;
+        font-size: 12px;
+    }
+
+    /* When drawer is open, its table and controls scroll within the drawer. */
+    .purchasepoint .salesreview .table-scroll {
+        overscroll-behavior-y: contain;
+    }
+
+    .modal-content {
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+    }
+}
+
+@media (max-width: 500px) {
+    .products-container {
+        max-height: calc(100dvh - 405px);
+        min-height: 145px;
+    }
+
+    .category-card {
+        max-height: 142px;
+    }
+}
+
+@media (max-width: 380px) {
+    .products-container {
+        max-height: calc(100dvh - 385px);
+        min-height: 130px;
+    }
+
+    .products {
+        gap: 7px;
+    }
+
+    .product-card {
+        min-height: 195px;
+    }
+
+    .product-image-container {
+        height: 68px;
+        min-height: 68px;
+        flex-basis: 68px;
+    }
+
+    .purchasepoint {
+        padding-left: 9px !important;
+        padding-right: 9px !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .purchasepoint,
+    .mf-mobile-cart-dock {
+        transition: none !important;
+    }
+}
+
+/* =====================================================================
+   MARKETFLOW POS — POLISH PASS 2
+   Fixes:
+   1. Fully visible Customers / Statistics category actions.
+   2. Larger product-photo area with uncropped image fitting.
+   3. Four-row cart viewport on typical mobile screens; remaining rows
+      scroll inside the cart table.
+   ===================================================================== */
+
+@media (max-width: 767px) {
+    /* Do not clip the category footer/actions. */
+    .category-card {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        margin-bottom: 0 !important;
+        border-radius: 14px;
+    }
+
+    .category-header {
+        min-height: 52px;
+    }
+
+    .category-item {
+        min-height: 58px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+
+    .category-footer {
+        display: block !important;
+        width: 100%;
+        min-height: 58px;
+        padding: 8px 10px 10px !important;
+        border-top: 1px solid var(--mf-border);
+        background: #fff;
+        overflow: visible !important;
+    }
+
+    .category-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px !important;
+        width: 100%;
+    }
+
+    .category-action {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        min-width: 0;
+        min-height: 44px !important;
+        padding: 8px 10px !important;
+        border-radius: 11px;
+        font-size: 12px !important;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: visible !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    .category-action-icon {
+        display: inline-grid;
+        place-items: center;
+        flex: 0 0 25px;
+        width: 25px;
+        height: 25px;
+        border-radius: 8px;
+    }
+
+    /* Give each product a more useful image area. Keep the entire product
+       photo visible instead of cropping it to fill the card. */
+    .product-card {
+        min-height: 245px;
+    }
+
+    .product-image-container {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 122px !important;
+        min-height: 122px !important;
+        flex: 0 0 122px !important;
+        padding: 7px;
+        overflow: hidden;
+        background: #f1f7f2;
+        border-bottom: 1px solid var(--mf-border);
+    }
+
+    .product-image-container .product-image {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain !important;
+        object-position: center;
+    }
+
+    .product-image-container .product-initial {
+        min-height: 100%;
+        border-radius: 7px;
+        font-size: 21px;
+    }
+
+    .product-card .content {
+        padding: 9px 9px 10px;
+    }
+
+    /* Open the drawer a little further and make the table itself the
+       scroll area. On common phone heights, four cart rows are visible. */
+    .purchasepoint {
+        height: 94dvh !important;
+        max-height: 94dvh !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+    }
+
+    .purchasepoint .salesreview {
+        display: flex;
+        flex: 0 0 auto !important;
+        flex-direction: column;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+
+    .purchasepoint .cartstyle {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        min-height: 58px;
+        padding: 5px 0 10px !important;
+        background: #fff;
+    }
+
+    .purchasepoint .table-scroll {
+        display: block;
+        flex: 0 0 auto !important;
+        width: 100%;
+        height: min(36dvh, 340px);
+        min-height: 275px;
+        max-height: 340px;
+        overflow-x: auto !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+    }
+
+    .purchasepoint .purchase_ite tbody tr {
+        height: 67px;
+    }
+
+    .purchasepoint .purchase_ite tbody td {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        vertical-align: middle;
+    }
+
+    .purchasepoint .subtotalinfo {
+        flex: 0 0 auto;
+        margin-top: 10px;
+    }
+
+    .purchasepoint .payment-section,
+    .purchasepoint .payment-methods {
+        flex: 0 0 auto;
+    }
+
+    .purchasepoint .payment-methods {
+        padding-bottom: 4px;
+    }
+}
+
+@media (max-width: 500px) {
+    .product-card {
+        min-height: 238px;
+    }
+
+    .product-image-container {
+        height: 116px !important;
+        min-height: 116px !important;
+        flex-basis: 116px !important;
+    }
+
+    .purchasepoint .table-scroll {
+        height: 36dvh;
+        min-height: 265px;
+    }
+}
+
+@media (max-width: 380px) {
+    .category-action {
+        min-height: 42px !important;
+        padding-right: 6px !important;
+        padding-left: 6px !important;
+        font-size: 11px !important;
+    }
+
+    .product-card {
+        min-height: 225px;
+    }
+
+    .product-image-container {
+        height: 108px !important;
+        min-height: 108px !important;
+        flex-basis: 108px !important;
+    }
+
+    .purchasepoint .table-scroll {
+        min-height: 250px;
+    }
+}
+
+/* =====================================================================
+   SPLIT PAYMENT MODAL — FINAL RESPONSIVE LAYOUT
+   Scoped to #splitPaymentModal so other payment modals are not changed.
+   Keeps all existing HTML IDs and JavaScript hooks intact.
+   ===================================================================== */
+
+#splitPaymentModal {
+    padding: 20px;
+    align-items: center;
+    justify-content: center;
+}
+
+#splitPaymentModal .split-payment-modal {
+    box-sizing: border-box;
+    width: min(960px, calc(100vw - 40px));
+    max-width: 960px;
+    max-height: min(92vh, 900px);
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--mf-border, #e3ebe5);
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 24px 70px rgba(13, 38, 20, 0.22);
+    scrollbar-width: thin;
+    scrollbar-color: #c7d5ca transparent;
+}
+
+#splitPaymentModal .payment-modal-header {
+    position: relative;
+    gap: 18px;
+    padding: 22px 26px;
+    border-bottom: 0;
+    background: linear-gradient(120deg, #0b6517 0%, #08751d 100%);
+}
+
+#splitPaymentModal .payment-modal-header > div:first-child {
+    min-width: 0;
+    align-items: center;
+    gap: 16px;
+}
+
+#splitPaymentModal .payment-modal-icon {
+    flex: 0 0 54px;
+    width: 54px;
+    height: 54px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 21px;
+}
+
+#splitPaymentModal .payment-modal-header h2 {
+    color: #fff;
+    font-size: clamp(19px, 2vw, 23px);
+    font-weight: 750;
+    letter-spacing: -0.025em;
+}
+
+#splitPaymentModal .payment-modal-header p {
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+#splitPaymentModal .payment-modal-close {
+    flex: 0 0 38px;
+    color: #fff;
+}
+
+#splitPaymentModal .payment-modal-close:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+
+#splitPaymentModal .split-sale-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    padding: 20px 26px;
+    background: #f6f9f7;
+}
+
+#splitPaymentModal .summary-card {
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid #e4ebe6;
+    border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(19, 48, 27, 0.035);
+}
+
+#splitPaymentModal .summary-label {
+    margin-bottom: 7px;
+    color: #718076;
+    font-size: 12px;
+    font-weight: 550;
+}
+
+#splitPaymentModal .summary-card strong {
+    display: block;
+    overflow-wrap: anywhere;
+    color: #17231a;
+    font-size: clamp(18px, 2vw, 22px);
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+}
+
+#splitPaymentModal #splitRemaining {
+    color: #c83232;
+}
+
+#splitPaymentModal .split-form-section {
+    padding: 22px 26px;
+    border-bottom: 1px solid #edf1ee;
+}
+
+#splitPaymentModal .split-section-title {
+    gap: 10px;
+    margin-bottom: 15px;
+    color: #203027;
+    font-size: 15px;
+    font-weight: 750;
+}
+
+#splitPaymentModal .split-section-title i {
+    color: #16802b;
+}
+
+#splitPaymentModal .split-section-header {
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+#splitPaymentModal .split-section-header .split-section-title {
+    margin: 0;
+}
+
+#splitPaymentModal .selected-customer-display {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 10px 13px;
+    border: 1px solid #e1e9e3;
+    border-radius: 10px;
+    background: #f8fbf9;
+    color: #334238;
+    font-size: 14px;
+}
+
+#splitPaymentModal .form-group {
+    min-width: 0;
+    gap: 7px;
+}
+
+#splitPaymentModal .form-group label {
+    color: #46534a;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+#splitPaymentModal .form-group input,
+#splitPaymentModal .form-group select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 12px;
+    border: 1px solid #d8e1da;
+    border-radius: 10px;
+    background-color: #fff;
+    color: #26352b;
+    font-size: 14px;
+    line-height: 1.35;
+    box-shadow: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#splitPaymentModal .form-group input::placeholder {
+    color: #9aa59d;
+    opacity: 1;
+}
+
+#splitPaymentModal .form-group input:focus,
+#splitPaymentModal .form-group select:focus {
+    border-color: #24823a;
+    outline: 0;
+    box-shadow: 0 0 0 3px rgba(36, 130, 58, 0.12);
+}
+
+/*
+ * Payment rows contain a variable number of .form-group elements:
+ * Cash generally has three; Mobile Money adds network and phone fields.
+ * Use three equal data columns and place the remove control independently.
+ * This prevents the phone field from being squeezed into the old 42px column.
+ */
+#splitPaymentModal .split-payment-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: 14px;
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 16px 68px 16px 16px;
+    border: 1px solid #e2eae4;
+    border-radius: 14px;
+    background: #f9fbf9;
+    box-shadow: 0 2px 7px rgba(19, 48, 27, 0.025);
+}
+
+#splitPaymentModal .split-payment-row .form-group {
+    min-width: 0;
+}
+
+#splitPaymentModal .split-payment-row .form-group label {
+    overflow-wrap: anywhere;
+}
+
+#splitPaymentModal .split-payment-row .remove-payment-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    align-self: auto;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #f6d4d4;
+    border-radius: 10px;
+    background: #fff1f1;
+    color: #c73535;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+#splitPaymentModal .split-payment-row .remove-payment-btn:hover {
+    border-color: #efb7b7;
+    background: #ffe5e5;
+}
+
+#splitPaymentModal .money-input {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 46px;
+    border-color: #d8e1da;
+    border-radius: 10px;
+}
+
+#splitPaymentModal .money-input:focus-within {
+    border-color: #24823a;
+    box-shadow: 0 0 0 3px rgba(36, 130, 58, 0.12);
+}
+
+#splitPaymentModal .money-input span {
+    flex: 0 0 auto;
+    padding-left: 12px;
+    color: #77847a;
+    font-size: 13px;
+}
+
+#splitPaymentModal .money-input input {
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#splitPaymentModal .money-input input:focus {
+    border: 0;
+    box-shadow: none;
+}
+
+#splitPaymentModal .add-payment-btn {
+    min-height: 42px;
+    padding: 10px 15px;
+    border: 1px solid #dce8df;
+    border-radius: 10px;
+    background: #edf6ef;
+    color: #176b29;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+#splitPaymentModal .add-payment-btn:hover {
+    border-color: #c5ddca;
+    background: #e2f1e5;
+}
+
+#splitPaymentModal .pay-later-section {
+    margin: 0;
+    border-bottom: 0;
+    background: #fffdf6;
+}
+
+#splitPaymentModal .pay-later-toggle {
+    gap: 12px;
+}
+
+#splitPaymentModal .custom-checkbox {
+    flex: 0 0 20px;
+    border-color: #a9b5aa;
+    background: #fff;
+}
+
+#splitPaymentModal .pay-later-toggle input:focus-visible + .custom-checkbox {
+    outline: 3px solid rgba(36, 130, 58, 0.18);
+    outline-offset: 2px;
+}
+
+#splitPaymentModal .pay-later-toggle input:checked + .custom-checkbox {
+    border-color: #16802b;
+    background: #16802b;
+}
+
+#splitPaymentModal .pay-later-label strong {
+    color: #27362b;
+    font-size: 14px;
+}
+
+#splitPaymentModal .pay-later-label small {
+    color: #8b6a24;
+    font-size: 12px;
+}
+
+#splitPaymentModal .pay-later-fields {
+    padding-top: 2px;
+}
+
+#splitPaymentModal .form-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+#splitPaymentModal .pay-later-warning {
+    border: 1px solid #f4e2a9;
+    border-radius: 10px;
+    line-height: 1.45;
+}
+
+#splitPaymentModal .split-payment-error {
+    padding: 11px 13px;
+    border: 1px solid #f2caca;
+    border-radius: 10px;
+    line-height: 1.45;
+}
+
+#splitPaymentModal .split-payment-status {
+    padding: 18px 26px;
+    background: #f8faf8;
+}
+
+#splitPaymentModal .payment-modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    gap: 12px;
+    padding: 16px 26px;
+    border-top: 1px solid #e7eee8;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(10px);
+}
+
+#splitPaymentModal .btn-secondary,
+#splitPaymentModal .btn-primary {
+    min-height: 44px;
+    padding: 11px 18px;
+    border-radius: 10px;
+    font-size: 13px;
+}
+
+#splitPaymentModal .btn-primary {
+    background: #14752a;
+}
+
+#splitPaymentModal .btn-primary:hover {
+    background: #0e6121;
+}
+
+@media (max-width: 900px) {
+    #splitPaymentModal .split-payment-modal {
+        width: min(820px, calc(100vw - 32px));
+    }
+
+    #splitPaymentModal .split-payment-row {
+        gap: 12px;
+    }
+}
+
+@media (max-width: 700px) {
+    #splitPaymentModal {
+        padding: 10px;
+        align-items: center;
+    }
+
+    #splitPaymentModal .split-payment-modal {
+        width: calc(100vw - 20px);
+        max-height: 95vh;
+        border-radius: 16px;
+    }
+
+    #splitPaymentModal .payment-modal-header {
+        padding: 17px 18px;
+    }
+
+    #splitPaymentModal .payment-modal-icon {
+        flex-basis: 46px;
+        width: 46px;
+        height: 46px;
+    }
+
+    #splitPaymentModal .split-sale-summary {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 14px 16px;
+    }
+
+    #splitPaymentModal .summary-card {
+        padding: 12px 10px;
+    }
+
+    #splitPaymentModal .summary-card strong {
+        font-size: 16px;
+    }
+
+    #splitPaymentModal .split-form-section,
+    #splitPaymentModal .split-payment-status {
+        padding: 18px 16px;
+    }
+
+    #splitPaymentModal .split-payment-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 14px 62px 14px 14px;
+    }
+
+    #splitPaymentModal .split-payment-row .remove-payment-btn {
+        top: 14px;
+        right: 14px;
+        width: 38px;
+        height: 38px;
+    }
+
+    #splitPaymentModal .form-row {
+        grid-template-columns: 1fr;
+    }
+
+    #splitPaymentModal .payment-modal-footer {
+        padding: 14px 16px;
+    }
+}
+
+@media (max-width: 480px) {
+    #splitPaymentModal .payment-modal-header {
+        padding: 15px;
+    }
+
+    #splitPaymentModal .payment-modal-header > div:first-child {
+        gap: 11px;
+    }
+
+    #splitPaymentModal .payment-modal-header p {
+        max-width: 230px;
+        font-size: 12px;
+    }
+
+    #splitPaymentModal .split-sale-summary {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    #splitPaymentModal .summary-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+    }
+
+    #splitPaymentModal .summary-label {
+        margin: 0;
+    }
+
+    #splitPaymentModal .summary-card strong {
+        font-size: 16px;
+        text-align: right;
+    }
+
+    #splitPaymentModal .split-section-header {
+        align-items: flex-start;
+    }
+
+    #splitPaymentModal .add-payment-btn {
+        padding: 9px 10px;
+        font-size: 12px;
+    }
+
+    #splitPaymentModal .split-payment-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 11px;
+        padding: 14px 58px 14px 14px;
+    }
+
+    #splitPaymentModal .split-payment-row .remove-payment-btn {
+        top: 14px;
+        right: 12px;
+        width: 36px;
+        height: 36px;
+    }
+
+    #splitPaymentModal .payment-modal-footer {
+        flex-direction: column-reverse;
+    }
+
+    #splitPaymentModal .payment-modal-footer button {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #splitPaymentModal *,
+    #splitPaymentModal *::before,
+    #splitPaymentModal *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
     }
 }

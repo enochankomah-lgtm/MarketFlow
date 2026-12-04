@@ -759,9 +759,7 @@ async function deductStockForSale(
     }
 }
 
-// ============================================================
 // RECEIPT
-// ============================================================
 
 async function buildReceipt(
     connection,
@@ -846,6 +844,84 @@ async function buildReceipt(
             ]
         );
 
+    // GET ALL PAYMENT RECORDS FOR THIS SALE   
+
+    const [payments] = await connection.query(
+        `
+        SELECT
+            payment_id,
+            payment_method,
+            amount,
+            change_given,
+            transaction_ref,
+            payment_status,
+            paid_at
+        FROM payments
+        WHERE sale_id = ?
+        AND business_id = ?
+        AND ${branchCondition("branch_id")}
+        ORDER BY payment_id ASC
+        `,
+        [
+            saleId,
+            user.businessId,
+            user.branchId,
+            user.branchId
+        ]
+    );
+
+
+        // GET THE LATEST PAY LATER CREDIT REQUEST
+
+        const [creditRows] = await connection.query(
+            `
+            SELECT
+                request_id,
+                requested_amount,
+                approved_amount,
+                status,
+                requested_at
+            FROM sale_credit_requests
+            WHERE sale_id = ?
+            AND business_id = ?
+            AND ${branchCondition("branch_id")}
+            ORDER BY request_id DESC
+            LIMIT 1
+            `,
+            [
+                saleId,
+                user.businessId,
+                user.branchId,
+                user.branchId
+            ]
+        );
+
+        const creditRequest = creditRows.length
+            ? creditRows[0]
+            : null;
+
+        // Add Pay Later to the receipt only.
+        // Do not insert it into the actual payments table.
+
+        if (
+            creditRequest &&
+            Number(creditRequest.requested_amount) > 0
+        ) {
+            payments.push({
+                payment_id: null,
+                payment_method: "Pay Later",
+                amount: creditRequest.requested_amount,
+                change_given: 0,
+                transaction_ref: null,
+                payment_status: "Pending",
+                paid_at: null,
+                credit_request_id: creditRequest.request_id,
+                credit_status: creditRequest.status
+            });
+        }
+
+
+
     return {
         sale_id:
             sale.sale_id,
@@ -891,7 +967,15 @@ async function buildReceipt(
         created_at:
             sale.created_at,
 
-        items
+        items,
+        payments,
+        requested_credit:
+    creditRequest
+        ? creditRequest.requested_amount
+        : 0,
+
+credit_request:
+    creditRequest
     };
 }
 
@@ -902,68 +986,50 @@ async function completeMobileMoneySale(
     transaction,
     user
 ) {
-   
+    const currentStatus = String(
+        payment.payment_status || ""
+    ).trim().toLowerCase();
 
-    if (
-        payment.payment_status === "Paid"
-    ) {
-        return buildReceipt(
-            connection,
-            payment.sale_id,
-            user
-        );
+    // Only Pending or already Paid payments can proceed.
+    if (!["pending", "paid"].includes(currentStatus)) {
+        throw new Error("This Mobile Money payment is not payable.");
     }
 
+    if (currentStatus === "pending") {
 
-    if (
-        payment.payment_status !== "Pending"
-    ) {
-        throw new Error(
-            "Payment is no longer pending."
-        );
-    }
+        if (
+            !transaction ||
+            transaction.status !== "success"
+        ) {
+            throw new Error(
+                "Mobile Money payment has not been confirmed."
+            );
+        }
 
+        if (
+            transaction.currency &&
+            transaction.currency.toUpperCase() !== "GHS"
+        ) {
+            throw new Error("Invalid payment currency.");
+        }
 
-    if (
-        transaction.status !== "success"
-    ) {
-        throw new Error(
-            "Payment has not been confirmed as successful."
-        );
-    }
+        const expectedAmount = pesewas(payment.amount);
+        const receivedAmount = Number(transaction.amount);
 
+        if (receivedAmount !== expectedAmount) {
+            throw new Error("Payment amount does not match.");
+        }
 
-    if (
-        transaction.currency &&
-        transaction.currency !== "GHS"
-    ) {
-        throw new Error(
-            "Payment currency does not match GHS."
-        );
-    }
-
-
-    if (
-        Number(transaction.amount) !==
-        pesewas(payment.amount)
-    ) {
-        throw new Error(
-            "Paystack payment amount does not match the payment amount."
-        );
-    }
-
-
-    const [paymentUpdate] =
-        await connection.query(
+        const [updateResult] = await connection.query(
             `
-            UPDATE payments
-            SET
-                payment_status = 'Paid',
-                paid_at = NOW()
-            WHERE payment_id = ?
-              AND business_id = ?
-              AND branch_id = ?
-              AND payment_status = 'Pending'
+                UPDATE payments
+                SET
+                    payment_status = 'Paid',
+                    paid_at = NOW()
+                WHERE payment_id = ?
+                  AND business_id = ?
+                  AND branch_id <=> ?
+                  AND payment_status = 'Pending'
             `,
             [
                 payment.payment_id,
@@ -972,27 +1038,16 @@ async function completeMobileMoneySale(
             ]
         );
 
-    if (
-        paymentUpdate.affectedRows !== 1
-    ) {
+        if (updateResult.affectedRows !== 1) {
 
-        const [currentPaymentRows] =
-            await connection.query(
+            const [existingPayment] = await connection.query(
                 `
-                SELECT
-                    payment_id,
-                    sale_id,
-                    payment_status
-
-                FROM payments
-
-                WHERE payment_id = ?
-                  AND business_id = ?
-                  AND branch_id = ?
-
-                LIMIT 1
-
-                FOR UPDATE
+                    SELECT payment_status
+                    FROM payments
+                    WHERE payment_id = ?
+                      AND business_id = ?
+                      AND branch_id <=> ?
+                    FOR UPDATE
                 `,
                 [
                     payment.payment_id,
@@ -1001,25 +1056,16 @@ async function completeMobileMoneySale(
                 ]
             );
 
-        const currentPayment =
-            currentPaymentRows.length > 0
-                ? currentPaymentRows[0]
-                : null;
-
-        if (
-            currentPayment &&
-            currentPayment.payment_status === "Paid"
-        ) {
-            return buildReceipt(
-                connection,
-                payment.sale_id,
-                user
-            );
+            if (
+                !existingPayment.length ||
+                String(existingPayment[0].payment_status)
+                    .toLowerCase() !== "paid"
+            ) {
+                throw new Error(
+                    "Unable to confirm the Mobile Money payment."
+                );
+            }
         }
-
-        throw new Error(
-            "Payment could not be marked as paid."
-        );
     }
 
     const splitUser = {
@@ -1028,36 +1074,46 @@ async function completeMobileMoneySale(
         branch_id: user.branchId
     };
 
-    const finalization =
-        await finalizeSaleIfEligible(
-            connection,
-            splitUser,
-            payment.sale_id
-        );
+    const finalization = await finalizeSaleIfEligible(
+        connection,
+        splitUser,
+        payment.sale_id
+    );
 
-    // --------------------------------------------------------
-    // 8. CLEAR CART ONLY WHEN SALE IS COMPLETED
-    // --------------------------------------------------------
-
-    if (
-        finalization.finalized
-    ) {
-        await clearCart(
-            connection,
-            user
-        );
-    }
-
-    // --------------------------------------------------------
-    // 9. RETURN RECEIPT / CURRENT SALE
-    // --------------------------------------------------------
-
-    return buildReceipt(
+    // ALWAYS BUILD THE RECEIPT, EVEN IF THE SALE
+    // STILL HAS AN OUTSTANDING PAY LATER BALANCE.
+    const receipt = await buildReceipt(
         connection,
         payment.sale_id,
         user
     );
+
+            // Clear the cart when the sale is finalized
+        // or when it has a Pay Later credit request.
+        if (
+            finalization?.finalized ||
+            receipt.credit_request
+        ) {
+            await clearCart(connection, user);
+        }
+
+    return {
+        ...receipt,
+
+        finalized: Boolean(finalization?.finalized),
+
+        payment_status: "PAID",
+
+        sale_status: finalization?.finalized
+            ? "Completed"
+            : "Pending",
+
+        message: finalization?.finalized
+            ? "Sale completed successfully."
+            : "Mobile Money payment received. The remaining balance is outstanding."
+    };
 }
+
 
 
 
@@ -1641,109 +1697,81 @@ async function markPaymentFailed(
 // ============================================================
 // VERIFY MOBILE MONEY STATUS
 // ============================================================
-exports.checkMobileMoneyStatus =
-async (req, res) => {
+
+exports.checkMobileMoneyStatus = async (req, res) => {
     let connection = null;
 
     try {
-        const user =
-            getSessionUser(req);
+        const user = getSessionUser(req);
 
-        const reference =
-            String(
-                req.params.reference || ""
-            ).trim();
+        const reference = String(
+            req.params.reference || ""
+        ).trim();
 
         if (!reference) {
             return res.status(400).json({
                 success: false,
-                message:
-                    "Payment reference is required."
+                message: "Payment reference is required."
             });
         }
 
+        const response = await axios.get(
+            `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
+            {
+                headers: paystackHeaders(),
+                timeout: 15000
+            }
+        );
 
-        const response =
-            await axios.get(
-                `${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`,
-                {
-                    headers:
-                        paystackHeaders(),
+        const paystackData = response.data;
 
-                    timeout: 15000
-                }
-            );
-
-        const paystackData =
-            response.data;
-
-        if (
-            !paystackData?.status ||
-            !paystackData?.data
-        ) {
+        if (!paystackData?.status || !paystackData?.data) {
             return res.status(400).json({
                 success: false,
-                message:
-                    paystackData?.message ||
+                message: paystackData?.message ||
                     "Unable to verify payment."
             });
         }
 
-        const transaction =
-            paystackData.data;
+        const transaction = paystackData.data;
 
-
-        connection =
-            await db.getConnection();
-
+        connection = await db.getConnection();
         await connection.beginTransaction();
 
-
-        const [payments] =
-            await connection.query(
-                `
+        const [payments] = await connection.query(`
                 SELECT
                     p.payment_id,
                     p.sale_id,
+                    p.credit_request_id,
                     p.amount,
+                    p.transaction_ref,
                     p.payment_status,
                     p.payment_method,
                     p.business_id,
                     p.branch_id,
                     s.cashier_id
-
                 FROM payments p
-
                 INNER JOIN sales s
                     ON s.sale_id = p.sale_id
                     AND s.business_id = p.business_id
-                    AND s.branch_id = p.branch_id
-
+                    AND s.branch_id <=> p.branch_id
                 WHERE p.transaction_ref = ?
-                  AND p.business_id = ?
-                  AND ${branchCondition("p.branch_id")}
-
+                AND p.business_id = ?
+                AND ${branchCondition("p.branch_id")}
                 LIMIT 1
-
                 FOR UPDATE
-                `,
-                [
-                    reference,
-                    user.businessId,
-                    user.branchId,
-                    user.branchId
-                ]
-            );
+            `, [
+                reference,
+                user.businessId,
+                user.branchId,
+                user.branchId
+            ]);
 
         if (payments.length === 0) {
-            throw new Error(
-                "Payment record was not found."
-            );
+            throw new Error("Payment record was not found.");
         }
 
-        const payment =
-            payments[0];
-
+        const payment = payments[0];
 
         if (
             Number(payment.cashier_id) !==
@@ -1754,28 +1782,35 @@ async (req, res) => {
             );
         }
 
-
-        if (
-            payment.payment_method !==
-            "Mobile Money"
-        ) {
+        if (payment.payment_method !== "Mobile Money") {
             throw new Error(
                 "This payment reference does not belong to a Mobile Money payment."
             );
         }
 
+        if (payment.payment_status === "Paid") {
 
+            if (payment.credit_request_id) {
+                await connection.commit();
 
-        if (
-            payment.payment_status ===
-            "Paid"
-        ) {
-            const receipt =
-                await buildReceipt(
-                    connection,
-                    payment.sale_id,
-                    user
-                );
+                connection.release();
+                connection = null;
+
+                return res.json({
+                    success: true,
+                    status: "success",
+                    reference,
+                    message: "Debt repayment has already been confirmed.",
+                    payment_status: "PAID",
+                    repayment: true
+                });
+            }
+
+            const receipt = await buildReceipt(
+                connection,
+                payment.sale_id,
+                user
+            );
 
             await connection.commit();
 
@@ -1786,36 +1821,78 @@ async (req, res) => {
                 success: true,
                 status: "success",
                 reference,
-
-                message:
-                    "Mobile Money payment successful.",
-
+                message: "Mobile Money payment successful.",
                 receipt: {
                     ...receipt,
-
-                    transaction_ref:
-                        reference,
-
-                    payment_status:
-                        "PAID"
+                    transaction_ref: reference,
+                    payment_status: "PAID"
                 }
             });
         }
 
+        if (payment.payment_status !== "Pending") {
+            throw new Error(
+                "This payment is no longer awaiting confirmation."
+            );
+        }
 
-        if (
-            transaction.status ===
-            "success"
-        ) {
-          
+        // Successful Paystack transaction.
+        if (transaction.status === "success") {
 
-            const receipt =
-                await completeMobileMoneySale(
+            if (transaction.reference !== reference) {
+                throw new Error(
+                    "Paystack transaction reference does not match."
+                );
+            }
+
+            if (
+                !Number.isFinite(Number(transaction.amount)) ||
+                Number(transaction.amount) <= 0 ||
+                Number(transaction.amount) !== pesewas(payment.amount)
+            ) {
+                throw new Error(
+                    "Paystack payment amount does not match the recorded payment."
+                );
+            }
+
+            if (transaction.currency !== "GHS") {
+                throw new Error(
+                    "Paystack transaction currency does not match GHS."
+                );
+            }
+
+            // Credit repayment must not complete the original sale.
+            if (payment.credit_request_id) {
+
+                const repayment = await completeCreditRepayment(
                     connection,
                     payment,
-                    transaction,
-                    user
+                    transaction
                 );
+
+                await connection.commit();
+
+                connection.release();
+                connection = null;
+
+                return res.json({
+                    success: true,
+                    status: "success",
+                    reference,
+                    message: "Debt repayment successfully confirmed.",
+                    payment_status: "PAID",
+                    repayment: true,
+                    repayment_details: repayment
+                });
+            }
+
+            // Normal POS Mobile Money payment.
+            const receipt = await completeMobileMoneySale(
+                connection,
+                payment,
+                transaction,
+                user
+            );
 
             await connection.commit();
 
@@ -1826,66 +1903,40 @@ async (req, res) => {
                 success: true,
                 status: "success",
                 reference,
-
-                message:
-                    "Mobile Money payment successful.",
-
+                message: "Mobile Money payment successful.",
                 receipt: {
                     ...receipt,
-
                     network:
-                        transaction.metadata
-                            ?.mobile_money_network ||
+                        transaction.metadata?.mobile_money_network ||
                         "---",
-
                     phone:
-                        transaction.metadata
-                            ?.mobile_money_phone ||
-                        transaction.authorization
-                            ?.mobile_money_number ||
+                        transaction.metadata?.mobile_money_phone ||
+                        transaction.authorization?.mobile_money_number ||
                         "---",
-
-                    transaction_ref:
-                        reference,
-
-                    payment_status:
-                        "PAID"
+                    transaction_ref: reference,
+                    payment_status: "PAID"
                 }
             });
         }
 
-
+        // Failed or abandoned payment.
         if (
             transaction.status === "failed" ||
             transaction.status === "abandoned" ||
             transaction.status === "timeout"
         ) {
-            
-            await connection.query(
-                `
+            await connection.query(`
                 UPDATE payments
-
-                SET
-                    payment_status = 'Failed'
-
+                SET payment_status = 'Failed'
                 WHERE payment_id = ?
                   AND business_id = ?
-                  AND branch_id = ?
+                  AND branch_id <=> ?
                   AND payment_status = 'Pending'
-                `,
-                [
-                    payment.payment_id,
-                    user.businessId,
-                    user.branchId
-                ]
-            );
-
-            /*
-             * Do NOT cancel the sale here.
-             *
-             * The sale remains Pending if money is
-             * still outstanding.
-             */
+            `, [
+                payment.payment_id,
+                user.businessId,
+                user.branchId
+            ]);
 
             await connection.commit();
 
@@ -1894,25 +1945,16 @@ async (req, res) => {
 
             return res.json({
                 success: true,
-
-                status:
-                    transaction.status,
-
+                status: transaction.status,
                 reference,
-
-                message:
-                    transaction.message ||
+                message: transaction.message ||
                     "Mobile Money payment failed.",
-
-                payment_status:
-                    "FAILED"
+                payment_status: "FAILED",
+                repayment: Boolean(payment.credit_request_id)
             });
         }
 
-        // ----------------------------------------------------
-        // STILL PENDING
-        // ----------------------------------------------------
-
+        // Still awaiting confirmation.
         await connection.rollback();
 
         connection.release();
@@ -1920,15 +1962,9 @@ async (req, res) => {
 
         return res.json({
             success: true,
-
-            status:
-                transaction.status ||
-                "pending",
-
+            status: transaction.status || "pending",
             reference,
-
-            message:
-                transaction.display_text ||
+            message: transaction.display_text ||
                 "Payment is still waiting for confirmation."
         });
 
@@ -1938,10 +1974,7 @@ async (req, res) => {
             try {
                 await connection.rollback();
             } catch (rollbackError) {
-                console.error(
-                    "Rollback error:",
-                    rollbackError
-                );
+                console.error("Rollback error:", rollbackError);
             }
 
             connection.release();
@@ -1949,36 +1982,26 @@ async (req, res) => {
 
         console.error(
             "Mobile Money verification error:",
-            error.response?.data ||
-            error.message
+            error.response?.data || error.message
         );
 
-        if (
-            error.message ===
-            "AUTH_REQUIRED"
-        ) {
+        if (error.message === "AUTH_REQUIRED") {
             return res.status(401).json({
                 success: false,
-                message:
-                    "Your session has expired. Please log in again."
+                message: "Your session has expired. Please log in again."
             });
         }
 
-        if (
-            error.message ===
-            "INVALID_SESSION"
-        ) {
+        if (error.message === "INVALID_SESSION") {
             return res.status(401).json({
                 success: false,
-                message:
-                    "Invalid user session."
+                message: "Invalid user session."
             });
         }
 
         return res.status(400).json({
             success: false,
-            message:
-                error.message ||
+            message: error.message ||
                 error.response?.data?.message ||
                 "Unable to verify payment."
         });
@@ -1986,258 +2009,533 @@ async (req, res) => {
 };
 
 
-// PAYSTACK WEBHOOK
 
-exports.paystackWebhook =
-async (req, res) => {
+
+async function completeCreditRepayment(connection, payment, transaction) {
+    const paymentId = Number(payment.payment_id);
+    const requestId = Number(payment.credit_request_id);
+    const businessId = Number(payment.business_id);
+    const saleId = Number(payment.sale_id);
+
+    const branchId = payment.branch_id == null
+        ? null
+        : Number(payment.branch_id);
+
+    const toPesewas = value =>
+        Math.round(Number(value) * 100);
+
+    const fromPesewas = value =>
+        Number((value / 100).toFixed(2));
+
+    const transactionAmount = Number(transaction?.amount);
+    const transactionReference = String(
+        transaction?.reference || ""
+    );
+
+    if (
+        !Number.isInteger(paymentId) ||
+        paymentId <= 0 ||
+        !Number.isInteger(requestId) ||
+        requestId <= 0 ||
+        !Number.isInteger(businessId) ||
+        businessId <= 0 ||
+        !Number.isInteger(saleId) ||
+        saleId <= 0
+    ) {
+        throw new Error("Invalid credit repayment details.");
+    }
+
+    if (
+        payment.payment_method !== "Mobile Money" ||
+        String(transaction?.status || "").toLowerCase() !== "success" ||
+        String(transaction?.currency || "").toUpperCase() !== "GHS" ||
+        !transactionReference ||
+        !payment.transaction_ref ||
+        transactionReference !== String(payment.transaction_ref) ||
+        !Number.isSafeInteger(transactionAmount) ||
+        transactionAmount <= 0
+    ) {
+        throw new Error("Paystack transaction verification failed.");
+    }
+
+    // 1. Lock and verify the repayment payment
+    const [paymentRows] = await connection.query(`
+        SELECT
+            payment_id,
+            credit_request_id,
+            sale_id,
+            business_id,
+            branch_id,
+            payment_method,
+            amount,
+            change_given,
+            transaction_ref,
+            payment_status
+        FROM payments
+        WHERE payment_id = ?
+          AND credit_request_id = ?
+          AND sale_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+        LIMIT 1
+        FOR UPDATE
+    `, [
+        paymentId,
+        requestId,
+        saleId,
+        businessId,
+        branchId
+    ]);
+
+    if (!paymentRows.length) {
+        throw new Error("Credit repayment payment was not found.");
+    }
+
+    const lockedPayment = paymentRows[0];
+
+    if (
+        lockedPayment.payment_status !== "Pending" ||
+        lockedPayment.payment_method !== "Mobile Money" ||
+        String(lockedPayment.transaction_ref) !== transactionReference
+    ) {
+        throw new Error(
+            "This repayment has already been processed or is no longer pending."
+        );
+    }
+
+    const paymentAmountPesewas = toPesewas(
+        lockedPayment.amount
+    );
+
+    if (
+        !Number.isSafeInteger(paymentAmountPesewas) ||
+        paymentAmountPesewas <= 0 ||
+        transactionAmount !== paymentAmountPesewas
+    ) {
+        throw new Error(
+            "Paystack repayment amount does not match the payment record."
+        );
+    }
+
+    // 2. Lock and verify the credit request
+    const [requestRows] = await connection.query(`
+        SELECT
+            request_id,
+            sale_id,
+            approved_amount,
+            status
+        FROM sale_credit_requests
+        WHERE request_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+        LIMIT 1
+        FOR UPDATE
+    `, [
+        requestId,
+        businessId,
+        branchId
+    ]);
+
+    if (!requestRows.length) {
+        throw new Error("Credit repayment request was not found.");
+    }
+
+    const request = requestRows[0];
+
+    if (Number(request.sale_id) !== saleId) {
+        throw new Error(
+            "The repayment does not belong to this credit request's sale."
+        );
+    }
+
+    if (!["Approved", "Partially Settled"].includes(request.status)) {
+        throw new Error(
+            `This credit request cannot receive repayments because its status is ${request.status}.`
+        );
+    }
+
+    const approvedAmountPesewas = toPesewas(
+        request.approved_amount
+    );
+
+    if (
+        !Number.isSafeInteger(approvedAmountPesewas) ||
+        approvedAmountPesewas <= 0
+    ) {
+        throw new Error("Invalid approved credit amount.");
+    }
+
+    // 3. Check confirmed and pending repayment reservations
+    const [reservationRows] = await connection.query(`
+        SELECT
+            COALESCE(SUM(
+                CASE
+                    WHEN payment_status = 'Paid'
+                    THEN GREATEST(
+                        amount - COALESCE(change_given, 0),
+                        0
+                    )
+                    WHEN payment_status = 'Pending'
+                    THEN amount
+                    ELSE 0
+                END
+            ), 0) AS reserved_amount
+        FROM payments
+        WHERE credit_request_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+    `, [
+        requestId,
+        businessId,
+        branchId
+    ]);
+
+    const reservedPesewas = toPesewas(
+        reservationRows[0].reserved_amount
+    );
+
+    if (
+        !Number.isSafeInteger(reservedPesewas) ||
+        reservedPesewas > approvedAmountPesewas
+    ) {
+        throw new Error(
+            "The repayment reservations exceed the approved credit amount."
+        );
+    }
+
+    // 4. Confirm this repayment
+    const [paymentResult] = await connection.query(`
+        UPDATE payments
+        SET
+            payment_status = 'Paid',
+            paid_at = CURRENT_TIMESTAMP
+        WHERE payment_id = ?
+          AND credit_request_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+          AND payment_status = 'Pending'
+          AND transaction_ref = ?
+    `, [
+        paymentId,
+        requestId,
+        businessId,
+        branchId,
+        transactionReference
+    ]);
+
+    if (paymentResult.affectedRows !== 1) {
+        throw new Error(
+            "This repayment has already been processed."
+        );
+    }
+
+    // 5. Recalculate confirmed repayments
+    const [totals] = await connection.query(`
+        SELECT
+            COALESCE(SUM(
+                CASE
+                    WHEN payment_status = 'Paid'
+                    THEN GREATEST(
+                        amount - COALESCE(change_given, 0),
+                        0
+                    )
+                    ELSE 0
+                END
+            ), 0) AS confirmed_amount
+        FROM payments
+        WHERE credit_request_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+    `, [
+        requestId,
+        businessId,
+        branchId
+    ]);
+
+    const confirmedPesewas = toPesewas(
+        totals[0].confirmed_amount
+    );
+
+    if (
+        !Number.isSafeInteger(confirmedPesewas) ||
+        confirmedPesewas > approvedAmountPesewas
+    ) {
+        throw new Error(
+            "Confirmed repayments exceed the approved credit amount."
+        );
+    }
+
+    const outstandingPesewas = Math.max(
+        0,
+        approvedAmountPesewas - confirmedPesewas
+    );
+
+    const confirmedAmount = fromPesewas(
+        confirmedPesewas
+    );
+
+    const outstandingAmount = fromPesewas(
+        outstandingPesewas
+    );
+
+    const newStatus = outstandingPesewas === 0
+        ? "Settled"
+        : "Partially Settled";
+
+    // 6. Update the credit request
+    await connection.query(`
+        UPDATE sale_credit_requests
+        SET
+            settled_amount = ?,
+            settled_at = CASE
+                WHEN ? = 'Settled' THEN CURRENT_TIMESTAMP
+                ELSE settled_at
+            END,
+            status = ?
+        WHERE request_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+    `, [
+        confirmedAmount,
+        newStatus,
+        newStatus,
+        requestId,
+        businessId,
+        branchId
+    ]);
+
+    // 7. Synchronise the original sale's confirmed payments
+    const [saleTotals] = await connection.query(`
+        SELECT
+            COALESCE(SUM(
+                CASE
+                    WHEN payment_status = 'Paid'
+                    THEN GREATEST(
+                        amount - COALESCE(change_given, 0),
+                        0
+                    )
+                    ELSE 0
+                END
+            ), 0) AS total_paid
+        FROM payments
+        WHERE sale_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+    `, [
+        saleId,
+        businessId,
+        branchId
+    ]);
+
+    const totalSalePaid = Number(
+        Number(saleTotals[0].total_paid).toFixed(2)
+    );
+
+        await connection.query(`
+        UPDATE sales
+        SET amount_paid = ?
+        WHERE sale_id = ?
+        AND business_id = ?
+        AND branch_id <=> ?
+    `, [
+        totalSalePaid,
+        saleId,
+        businessId,
+        branchId
+    ]);
+
+    return {
+        requestId,
+        paymentId,
+        confirmedAmount,
+        outstandingAmount,
+        status: newStatus
+    };
+}
+
+
+exports.paystackWebhook = async (req, res) => {
     let connection = null;
 
     try {
-        const signature =
-            req.headers[
-                "x-paystack-signature"
-            ];
+        const signature = req.headers["x-paystack-signature"];
 
         if (!signature) {
             return res.sendStatus(400);
         }
 
-        if (
-            !process.env.PAYSTACK_SECRET_KEY
-        ) {
-            console.error(
-                "Paystack secret key is missing."
-            );
-
+        if (!process.env.PAYSTACK_SECRET_KEY) {
+            console.error("Paystack secret key is missing.");
             return res.sendStatus(500);
         }
 
+        if (!Buffer.isBuffer(req.body)) {
+            console.error("Paystack webhook did not receive a raw request body.");
+            return res.sendStatus(400);
+        }
 
-        const rawBody =
-            Buffer.isBuffer(req.body)
-                ? req.body
-                : Buffer.from(
-                    JSON.stringify(
-                        req.body
-                    )
-                );
+        const rawBody = req.body;
 
-        const expectedHash =
-            crypto
-                .createHmac(
-                    "sha512",
-                    process.env.PAYSTACK_SECRET_KEY
-                )
-                .update(rawBody)
-                .digest("hex");
+        const expectedHash = crypto
+            .createHmac("sha512", process.env.PAYSTACK_SECRET_KEY)
+            .update(rawBody)
+            .digest("hex");
 
-        const receivedSignature =
-            String(signature)
-                .trim()
-                .toLowerCase();
+        const receivedSignature = String(signature).trim().toLowerCase();
 
         if (
-            expectedHash.length !==
-            receivedSignature.length
+            expectedHash.length !== receivedSignature.length ||
+            !crypto.timingSafeEqual(
+                Buffer.from(expectedHash, "utf8"),
+                Buffer.from(receivedSignature, "utf8")
+            )
         ) {
             return res.sendStatus(401);
         }
-
-        const validSignature =
-            crypto.timingSafeEqual(
-                Buffer.from(
-                    expectedHash,
-                    "utf8"
-                ),
-                Buffer.from(
-                    receivedSignature,
-                    "utf8"
-                )
-            );
-
-        if (!validSignature) {
-            return res.sendStatus(401);
-        }
-
 
         let event;
 
         try {
-            event =
-                JSON.parse(
-                    rawBody.toString(
-                        "utf8"
-                    )
-                );
+            event = JSON.parse(rawBody.toString("utf8"));
         } catch (parseError) {
             return res.sendStatus(400);
         }
 
-        if (
-            event.event !==
-            "charge.success"
-        ) {
+        if (event.event !== "charge.success") {
             return res.sendStatus(200);
         }
 
-        const transaction =
-            event.data;
+        const transaction = event.data;
 
         if (
             !transaction ||
-            transaction.status !== "success"
+            String(transaction.status).toLowerCase() !== "success"
         ) {
             return res.sendStatus(200);
         }
 
-        const reference =
-            transaction.reference;
+        const reference = String(transaction.reference || "").trim();
 
         if (!reference) {
             return res.sendStatus(200);
         }
 
+        if (
+            String(transaction.currency || "").toUpperCase() !== "GHS"
+        ) {
+            console.error("Paystack currency mismatch:", reference);
+            return res.sendStatus(200);
+        }
 
-        connection =
-            await db.getConnection();
+        if (
+            !Number.isFinite(Number(transaction.amount)) ||
+            Number(transaction.amount) <= 0
+        ) {
+            console.error("Invalid Paystack transaction amount:", reference);
+            return res.sendStatus(200);
+        }
 
+        connection = await db.getConnection();
         await connection.beginTransaction();
 
+        const [payments] = await connection.query(`
+            SELECT
+                p.payment_id,
+                p.sale_id,
+                p.credit_request_id,
+                p.amount,
+                p.payment_status,
+                p.transaction_ref,
+                p.business_id,
+                p.branch_id,
+                p.payment_method,
+                s.cashier_id
+            FROM payments p
+            INNER JOIN sales s
+                ON s.sale_id = p.sale_id
+                AND s.business_id = p.business_id
+                AND s.branch_id <=> p.branch_id
+            WHERE p.transaction_ref = ?
+              AND p.payment_method = 'Mobile Money'
+            LIMIT 1
+            FOR UPDATE
+        `, [reference]);
 
-        const [payments] =
-            await connection.query(
-                `
-                SELECT
-                    p.payment_id,
-                    p.sale_id,
-                    p.amount,
-                    p.payment_status,
-                    p.business_id,
-                    p.branch_id,
-                    p.payment_method,
-                    s.cashier_id
+        if (!payments.length) {
+            await connection.rollback();
+            connection.release();
+            connection = null;
 
-                FROM payments p
+            console.log("Paystack payment not found:", reference);
+            return res.sendStatus(200);
+        }
 
-                INNER JOIN sales s
-                    ON s.sale_id = p.sale_id
-                    AND s.business_id = p.business_id
-                    AND s.branch_id = p.branch_id
+        const payment = payments[0];
 
-                WHERE p.transaction_ref = ?
+        if (payment.payment_status === "Paid") {
+            await connection.rollback();
+            connection.release();
+            connection = null;
 
-                LIMIT 1
+            return res.sendStatus(200);
+        }
 
-                FOR UPDATE
-                `,
-                [
-                    reference
-                ]
+        if (payment.payment_status !== "Pending") {
+            await connection.rollback();
+            connection.release();
+            connection = null;
+
+            console.log(
+                "Paystack notification ignored. Payment status:",
+                payment.payment_status,
+                reference
             );
 
-        if (payments.length === 0) {
+            return res.sendStatus(200);
+        }
 
+        const expectedAmount = pesewas(payment.amount);
+
+        if (
+            !Number.isFinite(expectedAmount) ||
+            Number(transaction.amount) !== expectedAmount
+        ) {
             await connection.rollback();
+            connection.release();
+            connection = null;
+
+            console.error("Paystack amount mismatch:", reference);
+            return res.sendStatus(200);
+        }
+
+        if (payment.credit_request_id) {
+            const repayment = await completeCreditRepayment(
+                connection,
+                payment,
+                transaction
+            );
+
+            await connection.commit();
 
             connection.release();
             connection = null;
 
             console.log(
-                "Paystack payment not found:",
-                reference
-            );
-
-
-            return res.sendStatus(200);
-        }
-
-        const payment =
-            payments[0];
-
-
-        if (
-            payment.payment_method !==
-            "Mobile Money"
-        ) {
-            await connection.rollback();
-
-            connection.release();
-            connection = null;
-
-            return res.sendStatus(200);
-        }
-
-
-        if (
-            payment.payment_status ===
-            "Paid"
-        ) {
-            await connection.rollback();
-
-            connection.release();
-            connection = null;
-
-
-            return res.sendStatus(200);
-        }
-
-
-        if (
-            Number(transaction.amount) !==
-            pesewas(payment.amount)
-        ) {
-            await connection.rollback();
-
-            connection.release();
-            connection = null;
-
-            console.error(
-                "Paystack amount mismatch:",
-                reference
-            );
-
-
-            return res.sendStatus(200);
-        }
-
-
-        if (
-            transaction.currency &&
-            transaction.currency !== "GHS"
-        ) {
-            await connection.rollback();
-
-            connection.release();
-            connection = null;
-
-            console.error(
-                "Paystack currency mismatch:",
-                reference
+                "Credit repayment processed:",
+                reference,
+                repayment
             );
 
             return res.sendStatus(200);
         }
-
 
         const user = {
-            userId:
-                Number(
-                    payment.cashier_id
-                ),
-
-            businessId:
-                Number(
-                    payment.business_id
-                ),
-
-            branchId:
-                payment.branch_id === null
-                    ? null
-                    : Number(
-                        payment.branch_id
-                    )
+            userId: Number(payment.cashier_id),
+            businessId: Number(payment.business_id),
+            branchId: payment.branch_id === null
+                ? null
+                : Number(payment.branch_id)
         };
-
 
         await completeMobileMoneySale(
             connection,
@@ -2246,23 +2544,17 @@ async (req, res) => {
             user
         );
 
-
         await connection.commit();
 
         connection.release();
         connection = null;
 
-        console.log(
-            "Mobile Money payment processed:",
-            reference
-        );
+        console.log("Mobile Money payment processed:", reference);
 
         return res.sendStatus(200);
 
     } catch (error) {
-
         if (connection) {
-
             try {
                 await connection.rollback();
             } catch (rollbackError) {
@@ -2273,17 +2565,18 @@ async (req, res) => {
             }
 
             connection.release();
+            connection = null;
         }
 
         console.error(
             "Paystack webhook error:",
-            error.response?.data ||
-            error.message
+            error.response?.data || error.message
         );
 
         return res.sendStatus(500);
     }
 };
+
 
 // ============================================================
 // TEST PAYSTACK

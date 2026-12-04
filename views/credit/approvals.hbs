@@ -13,663 +13,7 @@
     <title>Pay Later Approvals</title>
 
 
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-
-        body {
-
-            margin: 0;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f7fb;
-
-            color: #172033;
-        }
-
-
-        .approval-page {
-
-            min-height: 100vh;
-
-            padding: 30px;
-        }
-
-
-        .approval-container {
-
-            max-width: 1250px;
-
-            margin: 0 auto;
-        }
-
-
-        /* =========================================================
-           HEADER
-        ========================================================= */
-
-        .page-header {
-
-            background: #ffffff;
-
-            border-radius: 16px;
-
-            padding: 24px 28px;
-
-            margin-bottom: 20px;
-
-            border: 1px solid #e4e9f0;
-
-            display: flex;
-
-            justify-content: space-between;
-
-            align-items: center;
-
-            gap: 20px;
-
-            box-shadow:
-                0 4px 18px rgba(0,0,0,0.05);
-        }
-
-
-        .page-title {
-
-            margin: 0 0 6px;
-
-            font-size: 26px;
-
-            font-weight: 700;
-        }
-
-
-        .page-description {
-
-            margin: 0;
-
-            color: #687386;
-
-            font-size: 14px;
-        }
-
-
-        .admin-badge {
-
-            background: #eef4ff;
-
-            color: #315dcc;
-
-            padding: 10px 15px;
-
-            border-radius: 10px;
-
-            font-size: 14px;
-
-            font-weight: 600;
-        }
-
-
-        /* =========================================================
-           SUMMARY
-        ========================================================= */
-
-        .summary-grid {
-
-            display: grid;
-
-            grid-template-columns:
-                repeat(4, 1fr);
-
-            gap: 15px;
-
-            margin-bottom: 20px;
-        }
-
-
-        .summary-card {
-
-            background: #ffffff;
-
-            border: 1px solid #e4e9f0;
-
-            border-radius: 14px;
-
-            padding: 20px;
-
-            box-shadow:
-                0 3px 14px rgba(0,0,0,0.04);
-        }
-
-
-        .summary-label {
-
-            display: block;
-
-            color: #718096;
-
-            font-size: 13px;
-
-            margin-bottom: 8px;
-        }
-
-
-        .summary-number {
-
-            font-size: 25px;
-
-            font-weight: 700;
-        }
-
-
-        /* =========================================================
-           FILTER BAR
-        ========================================================= */
-
-        .filter-bar {
-
-            background: #ffffff;
-
-            border: 1px solid #e4e9f0;
-
-            border-radius: 14px;
-
-            padding: 15px;
-
-            margin-bottom: 20px;
-
-            display: flex;
-
-            gap: 10px;
-
-            flex-wrap: wrap;
-        }
-
-
-        .filter-button {
-
-            border: 0;
-
-            background: #f1f4f8;
-
-            color: #4a5568;
-
-            padding: 10px 17px;
-
-            border-radius: 9px;
-
-            cursor: pointer;
-
-            font-weight: 600;
-        }
-
-
-        .filter-button.active {
-
-            background: #315dcc;
-
-            color: #ffffff;
-        }
-
-
-        /* =========================================================
-           REQUEST LIST
-        ========================================================= */
-
-        .requests-container {
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 15px;
-        }
-
-
-        .request-card {
-
-            background: #ffffff;
-
-            border: 1px solid #e2e8f0;
-
-            border-radius: 16px;
-
-            overflow: hidden;
-
-            box-shadow:
-                0 3px 14px rgba(0,0,0,0.04);
-        }
-
-
-        .request-top {
-
-            padding: 18px 20px;
-
-            display: flex;
-
-            justify-content: space-between;
-
-            align-items: center;
-
-            border-bottom: 1px solid #edf0f4;
-
-            gap: 15px;
-        }
-
-
-        .invoice {
-
-            font-size: 17px;
-
-            font-weight: 700;
-        }
-
-
-        .request-date {
-
-            font-size: 12px;
-
-            color: #718096;
-
-            margin-top: 5px;
-        }
-
-
-        .status {
-
-            padding: 7px 12px;
-
-            border-radius: 30px;
-
-            font-size: 12px;
-
-            font-weight: 700;
-        }
-
-
-        .status-pending {
-
-            background: #fff4d6;
-
-            color: #946200;
-        }
-
-
-        .status-approved {
-
-            background: #def7e8;
-
-            color: #147a42;
-        }
-
-
-        .status-rejected {
-
-            background: #ffe1e1;
-
-            color: #b42318;
-        }
-
-
-        .status-settled {
-
-            background: #e5e9ff;
-
-            color: #3949ab;
-        }
-
-
-        .request-body {
-
-            padding: 20px;
-        }
-
-
-        .request-grid {
-
-            display: grid;
-
-            grid-template-columns:
-                repeat(4, 1fr);
-
-            gap: 18px;
-
-            margin-bottom: 20px;
-        }
-
-
-        .detail-label {
-
-            display: block;
-
-            font-size: 12px;
-
-            color: #718096;
-
-            margin-bottom: 5px;
-        }
-
-
-        .detail-value {
-
-            font-weight: 600;
-
-            color: #1f2937;
-        }
-
-
-        .amount {
-
-            font-size: 20px;
-
-            font-weight: 700;
-        }
-
-
-        .request-actions {
-
-            border-top: 1px solid #edf0f4;
-
-            padding-top: 18px;
-
-            display: flex;
-
-            align-items: flex-end;
-
-            gap: 12px;
-
-            flex-wrap: wrap;
-        }
-
-
-        .amount-field {
-
-            width: 190px;
-        }
-
-
-        .amount-field label {
-
-            display: block;
-
-            font-size: 12px;
-
-            color: #718096;
-
-            margin-bottom: 6px;
-        }
-
-
-        .amount-field input {
-
-            width: 100%;
-
-            padding: 11px 12px;
-
-            border: 1px solid #ccd4df;
-
-            border-radius: 9px;
-
-            outline: none;
-        }
-
-
-        .amount-field input:focus {
-
-            border-color: #315dcc;
-        }
-
-
-        .action-button {
-
-            border: 0;
-
-            padding: 11px 18px;
-
-            border-radius: 9px;
-
-            cursor: pointer;
-
-            font-weight: 700;
-        }
-
-
-        .approve-button {
-
-            background: #16834b;
-
-            color: white;
-        }
-
-
-        .approve-button:hover {
-
-            background: #116b3c;
-        }
-
-
-        .reject-button {
-
-            background: #c93636;
-
-            color: white;
-        }
-
-
-        .reject-button:hover {
-
-            background: #a92b2b;
-        }
-
-
-        .action-button:disabled {
-
-            opacity: 0.6;
-
-            cursor: not-allowed;
-        }
-
-        .settle-button {
-
-            background: #3949ab;
-
-            color: white;
-        }
-
-
-        .settle-button:hover {
-
-            background: #303f9f;
-        }
-
-
-        /* =========================================================
-           APPROVAL INFORMATION
-        ========================================================= */
-
-        .decision-box {
-
-            margin-top: 15px;
-
-            padding: 13px 15px;
-
-            border-radius: 9px;
-
-            background: #f7f9fc;
-
-            font-size: 13px;
-
-            color: #596579;
-        }
-
-
-        .decision-box strong {
-
-            color: #202938;
-        }
-
-
-        /* =========================================================
-           EMPTY STATE
-        ========================================================= */
-
-        .empty-state {
-
-            background: #ffffff;
-
-            border: 1px solid #e4e9f0;
-
-            border-radius: 16px;
-
-            padding: 60px 20px;
-
-            text-align: center;
-
-            color: #718096;
-        }
-
-
-        .empty-icon {
-
-            font-size: 42px;
-
-            margin-bottom: 12px;
-        }
-
-
-        .empty-title {
-
-            color: #263143;
-
-            font-size: 18px;
-
-            font-weight: 700;
-
-            margin-bottom: 5px;
-        }
-
-
-        /* =========================================================
-           LOADING / TOAST
-        ========================================================= */
-
-        .page-message {
-
-            position: fixed;
-
-            right: 25px;
-
-            bottom: 25px;
-
-            min-width: 280px;
-
-            max-width: 400px;
-
-            padding: 15px 18px;
-
-            border-radius: 10px;
-
-            color: white;
-
-            font-weight: 600;
-
-            display: none;
-
-            z-index: 9999;
-
-            box-shadow:
-                0 8px 30px rgba(0,0,0,0.2);
-        }
-
-
-        .page-message.success {
-
-            background: #16834b;
-        }
-
-
-        .page-message.error {
-
-            background: #c93636;
-        }
-
-
-        /* =========================================================
-           RESPONSIVE
-        ========================================================= */
-
-        @media (max-width: 900px) {
-
-            .summary-grid {
-
-                grid-template-columns:
-                    repeat(2, 1fr);
-            }
-
-
-            .request-grid {
-
-                grid-template-columns:
-                    repeat(2, 1fr);
-            }
-        }
-
-
-        @media (max-width: 600px) {
-
-            .approval-page {
-
-                padding: 15px;
-            }
-
-
-            .page-header {
-
-                align-items: flex-start;
-
-                flex-direction: column;
-            }
-
-
-            .summary-grid {
-
-                grid-template-columns: 1fr;
-            }
-
-
-            .request-grid {
-
-                grid-template-columns: 1fr;
-            }
-
-
-            .request-top {
-
-                align-items: flex-start;
-
-                flex-direction: column;
-            }
-
-
-            .amount-field {
-
-                width: 100%;
-            }
-
-
-            .action-button {
-
-                width: 100%;
-            }
-        }
-
-    </style>
+    <link rel="stylesheet" href="/approval.css">
 
 </head>
 
@@ -745,6 +89,16 @@
 
             </div>
 
+            <div class="summary-card">
+                <span class="summary-label">
+                    Partially Settled
+                </span>
+
+                <div class="summary-number" id="partialCount">
+                    0
+                </div>
+            </div>
+
 
             <div class="summary-card">
 
@@ -811,6 +165,14 @@
                 data-filter="Approved"
             >
                 Approved
+            </button>
+
+            <button
+                type="button"
+                class="filter-button"
+                data-filter="Partially Settled"
+            >
+                Partially Settled
             </button>
 
 
@@ -899,262 +261,383 @@
 
                     <!-- REQUEST BODY -->
 
-                    <div class="request-body">
+                <div class="request-body">
 
+                    <div class="request-grid">
 
-                        <div class="request-grid">
+                        <div>
+                            <span class="detail-label">Customer</span>
+                            <div class="detail-value">
+                                {{#if customer_name}}
+                                    {{customer_name}}
+                                {{else}}
+                                    Walk-in Customer
+                                {{/if}}
+                            </div>
+                        </div>
 
+                        <div>
+                            <span class="detail-label">Phone</span>
+                            <div class="detail-value">
+                                {{#if customer_phone}}
+                                    {{customer_phone}}
+                                {{else}}
+                                    —
+                                {{/if}}
+                            </div>
+                        </div>
 
-                            <div>
+                        <div>
+                            <span class="detail-label">Requested By</span>
+                            <div class="detail-value">
+                                {{requester_first_name}}
+                                {{requester_last_name}}
+                            </div>
+                        </div>
 
-                                <span class="detail-label">
-                                    Customer
-                                </span>
+                        <div>
+                            <span class="detail-label">Requested Amount</span>
+                            <div class="amount">
+                                GH₵ {{requested_amount}}
+                            </div>
+                        </div>
 
-                                <div class="detail-value">
+                    </div>
 
-                                    {{#if customer_name}}
+                    {{#if request_note}}
+                        <div class="note-box request-note">
+                            <strong>Cashier's Original Request Note</strong>
+                            {{request_note}}
+                        </div>
+                    {{/if}}
 
-                                        {{customer_name}}
+                    {{#if (eq status 'Pending')}}
 
-                                    {{else}}
+                        <div class="request-actions">
 
-                                        Walk-in Customer
+                            <div class="amount-field">
+                                <label>Approved Amount</label>
 
-                                    {{/if}}
-
-                                </div>
-
+                                <input
+                                    type="number"
+                                    class="approved-amount"
+                                    min="0.01"
+                                    step="0.01"
+                                    value="{{requested_amount}}"
+                                    data-request-id="{{request_id}}"
+                                    data-requested-amount="{{requested_amount}}"
+                                >
                             </div>
 
+                            <button
+                                type="button"
+                                class="action-button approve-button"
+                                onclick="approveRequest({{request_id}})"
+                            >
+                                Approve
+                            </button>
 
-                            <div>
-
-                                <span class="detail-label">
-                                    Phone
-                                </span>
-
-                                <div class="detail-value">
-
-                                    {{#if customer_phone}}
-
-                                        {{customer_phone}}
-
-                                    {{else}}
-
-                                        —
-
-                                    {{/if}}
-
-                                </div>
-
-                            </div>
-
-
-                            <div>
-
-                                <span class="detail-label">
-                                    Requested By
-                                </span>
-
-                                <div class="detail-value">
-
-                                    {{requester_first_name}}
-                                    {{requester_last_name}}
-
-                                </div>
-
-                            </div>
-
-
-                            <div>
-
-                                <span class="detail-label">
-                                    Requested Amount
-                                </span>
-
-                                <div class="amount">
-
-                                    GH₵
-                                    {{requested_amount}}
-
-                                </div>
-
-                            </div>
-
+                            <button
+                                type="button"
+                                class="action-button reject-button"
+                                onclick="rejectRequest({{request_id}})"
+                            >
+                                Reject
+                            </button>
 
                         </div>
 
+                    {{else if (eq status 'Approved')}}
 
+                        <div class="decision-box">
+                            <strong>Approved Amount:</strong>
+                            GH₵ {{approved_amount}}
 
-                        <!-- =================================================
-                             PENDING ACTIONS
-                        ================================================== -->
-
-                        {{#if (eq status 'Pending')}}
-
-                            <div class="request-actions">
-
-
-                                <div class="amount-field">
-
-                                    <label>
-                                        Approved Amount
-                                    </label>
-
-                                    <input
-                                        type="number"
-                                        class="approved-amount"
-                                        min="0.01"
-                                        step="0.01"
-                                        value="{{requested_amount}}"
-                                        data-request-id="{{request_id}}"
-                                        data-requested-amount="{{requested_amount}}"
-                                    >
-
-                                </div>
-
-
-                                <button
-                                    type="button"
-                                    class="action-button approve-button"
-                                    onclick="approveRequest({{request_id}})"
-                                >
-                                    Approve
-                                </button>
-
-
-                                <button
-                                    type="button"
-                                    class="action-button reject-button"
-                                    onclick="rejectRequest({{request_id}})"
-                                >
-                                    Reject
-                                </button>
-
-                            </div>
-
-
-
-                        {{else if (eq status 'Approved')}}
-
-
-                            <!-- =================================================
-                                 APPROVED INFORMATION
-                            ================================================== -->
-
-                            <div class="decision-box">
-
-                                <strong>
-                                    Approved amount:
-                                </strong>
-
-                                GH₵ {{approved_amount}}
-
-
-                                {{#if approval_note}}
-
-                                    <br>
-
-                                    <strong>
-                                        Note:
-                                    </strong>
-
+                            {{#if approval_note}}
+                                <div class="note-box admin-note">
+                                    <strong>Admin's Approval Note</strong>
                                     {{approval_note}}
-
-                                {{/if}}
-
-
-                                <div
-                                    style="margin-top: 15px;"
-                                >
-
-                                    <button
-                                        type="button"
-                                        class="action-button settle-button"
-                                        onclick="settleRequest({{request_id}})"
-                                    >
-                                        Mark as Settled
-                                    </button>
-
                                 </div>
+                            {{/if}}
+                        </div>
 
-                            </div>
+                    {{else if (eq status 'Partially Settled')}}
 
+                        <div class="decision-box">
+                            <strong>Credit Status:</strong>
+                            Partial repayment received.
 
+                            {{#if approval_note}}
+                                <div class="note-box admin-note">
+                                    <strong>Admin's Approval Note</strong>
+                                    {{approval_note}}
+                                </div>
+                            {{/if}}
+                        </div>
 
-                        {{else if (eq status 'Rejected')}}
+                    {{else if (eq status 'Rejected')}}
 
+                        <div class="decision-box">
+                            <strong>Rejection Reason:</strong>
+                            {{rejection_reason}}
+                        </div>
 
-                            <!-- =================================================
-                                 REJECTION INFORMATION
-                            ================================================== -->
+                    {{else if (eq status 'Settled')}}
 
-                            <div class="decision-box">
+                        <div class="decision-box">
+                            <strong>Credit Status:</strong>
+                            Fully settled.
 
-                                <strong>
-                                    Rejection reason:
-                                </strong>
-
-                                {{rejection_reason}}
-
-                            </div>
-
-
-
-                        {{else if (eq status 'Settled')}}
-
-
-                            <!-- =================================================
-                                 SETTLEMENT INFORMATION
-                            ================================================== -->
-
-                            <div class="decision-box">
-
-                                <strong>
-                                    Credit settled.
-                                </strong>
-
-                                <br>
-
-                                <strong>
-                                    Settled amount:
-                                </strong>
-
-                                GH₵ {{settled_amount}}
-
-
-                                {{#if settlement_method}}
-
-                                    <br>
-
-                                    <strong>
-                                        Payment method:
-                                    </strong>
-
-                                    {{settlement_method}}
-
-                                {{/if}}
-
-
-                                {{#if settlement_note}}
-
-                                    <br>
-
-                                    <strong>
-                                        Note:
-                                    </strong>
-
+                            {{#if settlement_note}}
+                                <div class="note-box admin-note">
+                                    <strong>Settlement Note</strong>
                                     {{settlement_note}}
+                                </div>
+                            {{/if}}
+                        </div>
 
-                                {{/if}}
+                    {{/if}}
+
+                    {{#if approved_amount}}
+
+                        <div class="balance-grid">
+
+                            <div class="balance-item">
+                                <span>Approved Credit</span>
+                                <strong>GH₵ {{approved_amount}}</strong>
+                            </div>
+
+                            <div class="balance-item">
+                                <span>Total Repaid</span>
+                                <strong>GH₵ {{total_repaid}}</strong>
+                            </div>
+
+                            <div class="balance-item">
+                                <span>Outstanding Balance</span>
+                                <strong>GH₵ {{outstanding_amount}}</strong>
+                            </div>
+
+                        </div>
+
+                        {{#if repayment_history.length}}
+
+                            <div class="repayment-history">
+
+                                <h3>Repayment History</h3>
+
+                                <table class="repayment-table">
+
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Amount</th>
+                                            <th>Method</th>
+                                            <th>Reference</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+
+                                        {{#each repayment_history}}
+
+                                            <tr>
+                                                <td>{{paid_at}}</td>
+
+                                                <td>
+                                                    GH₵ {{amount}}
+                                                </td>
+
+                                                <td>{{payment_method}}</td>
+
+                                                <td>
+                                                    {{#if transaction_ref}}
+                                                        {{transaction_ref}}
+                                                    {{else}}
+                                                        —
+                                                    {{/if}}
+                                                </td>
+
+                                                <td>
+                                                    {{payment_status}}
+                                                </td>
+                                            </tr>
+
+                                        {{/each}}
+
+                                    </tbody>
+
+                                </table>
 
                             </div>
 
                         {{/if}}
 
+                        {{#if (eq status 'Approved')}}
+                            {{#if outstanding_amount}}
 
-                    </div>
+                                <div class="repayment-form">
+
+                                    <h3>Record Customer Repayment</h3>
+
+                                    <div class="repayment-fields">
+
+                                        <div class="repayment-field">
+                                            <label>Repayment Amount (GH₵)</label>
+
+                                            <input
+                                                type="number"
+                                                class="repayment-amount"
+                                                min="0.01"
+                                                step="0.01"
+                                                max="{{outstanding_amount}}"
+                                                value="{{outstanding_amount}}"
+                                            >
+                                        </div>
+
+                                        <div class="repayment-field">
+                                            <label>Payment Method</label>
+
+                                            <select
+                                                class="repayment-method"
+                                                onchange="toggleRepaymentMobileMoney(this)"
+                                            >
+                                                <option value="Cash">Cash</option>
+                                                <option value="Mobile Money">Mobile Money</option>
+                                                <option value="Card">Card</option>
+                                                <option value="Bank Transfer">Bank Transfer</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="repayment-field momo-fields" hidden>
+                                            <label>Mobile Money Network</label>
+
+                                            <select class="repayment-network">
+                                                <option value="">Select network</option>
+                                                <option value="mtn">MTN</option>
+                                                <option value="vod">Telecel</option>
+                                                <option value="atl">AirtelTigo</option>
+                                            </select>
+                                        </div>
+
+                                        <div class="repayment-field momo-fields" hidden>
+                                            <label>Mobile Money Phone</label>
+
+                                            <input
+                                                type="tel"
+                                                class="repayment-phone"
+                                                placeholder="024XXXXXXX"
+                                                maxlength="10"
+                                            >
+                                        </div>
+
+                                        <div class="repayment-field">
+                                            <label>Repayment Note (Optional)</label>
+
+                                            <textarea
+                                                class="repayment-note"
+                                                placeholder="Enter repayment details..."
+                                            ></textarea>
+                                        </div>
+
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        class="action-button settle-button repayment-submit"
+                                        onclick="settleRequest({{request_id}})"
+                                    >
+                                        Record Repayment
+                                    </button>
+
+                                </div>
+
+                            {{/if}}
+                        {{/if}}
+
+                        {{#if (eq status 'Partially Settled')}}
+
+                            <div class="repayment-form">
+
+                                <h3>Record Another Repayment</h3>
+
+                                <div class="repayment-fields">
+
+                                    <div class="repayment-field">
+                                        <label>Repayment Amount (GH₵)</label>
+
+                                        <input
+                                            type="number"
+                                            class="repayment-amount"
+                                            min="0.01"
+                                            step="0.01"
+                                            max="{{outstanding_amount}}"
+                                            value="{{outstanding_amount}}"
+                                        >
+                                    </div>
+
+                                    <div class="repayment-field">
+                                        <label>Payment Method</label>
+
+                                        <select
+                                            class="repayment-method"
+                                            onchange="toggleRepaymentMobileMoney(this)"
+                                        >
+                                            <option value="Cash">Cash</option>
+                                            <option value="Mobile Money">Mobile Money</option>
+                                            <option value="Card">Card</option>
+                                            <option value="Bank Transfer">Bank Transfer</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="repayment-field momo-fields" hidden>
+                                        <label>Mobile Money Network</label>
+
+                                        <select class="repayment-network">
+                                            <option value="">Select network</option>
+                                            <option value="mtn">MTN</option>
+                                            <option value="vod">Telecel</option>
+                                            <option value="atl">AirtelTigo</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="repayment-field momo-fields" hidden>
+                                        <label>Mobile Money Phone</label>
+
+                                        <input
+                                            type="tel"
+                                            class="repayment-phone"
+                                            placeholder="024XXXXXXX"
+                                            maxlength="10"
+                                        >
+                                    </div>
+
+                                    <div class="repayment-field">
+                                        <label>Repayment Note (Optional)</label>
+
+                                        <textarea
+                                            class="repayment-note"
+                                            placeholder="Enter repayment details..."
+                                        ></textarea>
+                                    </div>
+
+                                </div>
+
+                                <button
+                                    type="button"
+                                    class="action-button settle-button repayment-submit"
+                                    onclick="settleRequest({{request_id}})"
+                                >
+                                    Record Another Repayment
+                                </button>
+
+                            </div>
+
+                        {{/if}}
+
+                    {{/if}}
+
+                </div>
 
                 </article>
 
@@ -1265,102 +748,37 @@ function showMessage(
 }
 
 
-/* ================================================================
-   UPDATE SUMMARY
-================================================================ */
-
 function updateSummary() {
 
-    const cards =
-        document.querySelectorAll(
-            ".request-card"
-        );
-
+    const cards = document.querySelectorAll(".request-card");
 
     let pending = 0;
-
     let approved = 0;
-
+    let partial = 0;
     let rejected = 0;
-
 
     cards.forEach(card => {
 
-        const status =
-            card.dataset.status;
-
+        const status = card.dataset.status;
 
         if (status === "Pending") {
-
             pending++;
-
-        } else if (
-            status === "Approved"
-        ) {
-
+        } else if (status === "Approved") {
             approved++;
-
-        } else if (
-            status === "Rejected"
-        ) {
-
+        } else if (status === "Partially Settled") {
+            partial++;
+        } else if (status === "Rejected") {
             rejected++;
         }
-
     });
 
-
-    const pendingElement =
-        document.getElementById(
-            "pendingCount"
-        );
-
-
-    const approvedElement =
-        document.getElementById(
-            "approvedCount"
-        );
-
-
-    const rejectedElement =
-        document.getElementById(
-            "rejectedCount"
-        );
-
-
-    const totalElement =
-        document.getElementById(
-            "totalCount"
-        );
-
-
-    if (pendingElement) {
-
-        pendingElement.textContent =
-            pending;
-    }
-
-
-    if (approvedElement) {
-
-        approvedElement.textContent =
-            approved;
-    }
-
-
-    if (rejectedElement) {
-
-        rejectedElement.textContent =
-            rejected;
-    }
-
-
-    if (totalElement) {
-
-        totalElement.textContent =
-            cards.length;
-    }
+    document.getElementById("pendingCount").textContent = pending;
+    document.getElementById("approvedCount").textContent = approved;
+    document.getElementById("partialCount").textContent = partial;
+    document.getElementById("rejectedCount").textContent = rejected;
+    document.getElementById("totalCount").textContent = cards.length;
 }
+
 
 
 /* ================================================================
@@ -1780,276 +1198,154 @@ async function rejectRequest(
             );
         }
     }
-}/* ================================================================
-   SETTLE CREDIT REQUEST
-================================================================ */
+}
 
-async function settleRequest(
-    requestId
-) {
 
-    const button =
-        document.querySelector(
-            `.settle-button[onclick="settleRequest(${requestId})"]`
-        );
+function toggleRepaymentMobileMoney(select) {
 
+    const form = select.closest(".repayment-form");
+
+    if (!form) {
+        return;
+    }
+
+    const isMobileMoney = select.value === "Mobile Money";
+
+    form.querySelectorAll(".momo-fields").forEach(field => {
+        field.hidden = !isMobileMoney;
+    });
+}
+
+
+
+async function settleRequest(requestId) {
+
+    const button = document.querySelector(
+        `.repayment-submit[onclick="settleRequest(${requestId})"]`
+    );
 
     if (!button) {
-
-        showMessage(
-            "Settlement button was not found.",
-            "error"
-        );
-
+        showMessage("Repayment button was not found.", "error");
         return;
     }
 
+    const form = button.closest(".repayment-form");
+    const card = button.closest(".request-card");
 
-    const confirmed =
-        window.confirm(
-            "Confirm that this customer's approved credit has been paid?"
+    if (!form || !card) {
+        showMessage("Repayment form was not found.", "error");
+        return;
+    }
+
+    const amountInput = form.querySelector(".repayment-amount");
+    const methodInput = form.querySelector(".repayment-method");
+    const networkInput = form.querySelector(".repayment-network");
+    const phoneInput = form.querySelector(".repayment-phone");
+    const noteInput = form.querySelector(".repayment-note");
+
+    const amount = Number(amountInput.value);
+    const maximumAmount = Number(amountInput.max);
+    const method = methodInput.value;
+
+    if (
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        amount > maximumAmount
+    ) {
+        showMessage(
+            `Enter a repayment amount between GH₵0.01 and GH₵${formatMoney(maximumAmount)}.`,
+            "error"
         );
 
+        amountInput.focus();
+        return;
+    }
+
+    let network = "";
+    let phone = "";
+
+    if (method === "Mobile Money") {
+
+        network = networkInput.value;
+        phone = phoneInput.value.trim();
+
+        if (!network) {
+            showMessage("Please select a Mobile Money network.", "error");
+            networkInput.focus();
+            return;
+        }
+
+        if (!/^0\d{9}$/.test(phone)) {
+            showMessage("Enter a valid Ghana Mobile Money number.", "error");
+            phoneInput.focus();
+            return;
+        }
+    }
+
+    const confirmed = window.confirm(
+        `Record a repayment of GH₵${formatMoney(amount)} using ${method}?`
+    );
 
     if (!confirmed) {
-
         return;
     }
 
-
-    /*
-     * Get the approved amount from the request card.
-     */
-
-    const card =
-        button.closest(
-            ".request-card"
-        );
-
-
-    if (!card) {
-
-        showMessage(
-            "Credit request card was not found.",
-            "error"
-        );
-
-        return;
-    }
-
-
-    /*
-     * Read the approved amount displayed
-     * on the card.
-     */
-
-    const approvedText =
-        card.querySelector(
-            ".decision-box"
-        )?.textContent || "";
-
-
-    const amountMatch =
-        approvedText.match(
-            /Approved amount:\s*GH₵\s*([\d.,]+)/
-        );
-
-
-    if (!amountMatch) {
-
-        showMessage(
-            "Approved credit amount could not be determined.",
-            "error"
-        );
-
-        return;
-    }
-
-
-    const settledAmount =
-        Number(
-            amountMatch[1].replace(/,/g, "")
-        );
-
-
-    if (
-        !Number.isFinite(
-            settledAmount
-        ) ||
-        settledAmount <= 0
-    ) {
-
-        showMessage(
-            "Settlement amount must be greater than zero.",
-            "error"
-        );
-
-        return;
-    }
-
-
-    /*
-     * Ask for payment method.
-     */
-
-    const settlementMethod =
-        window.prompt(
-            "Enter payment method:\n\nCash\nMobile Money\nCard\nBank Transfer",
-            "Cash"
-        );
-
-
-    if (
-        settlementMethod === null
-    ) {
-
-        return;
-    }
-
-
-    const trimmedMethod =
-        settlementMethod.trim();
-
-
-    if (!trimmedMethod) {
-
-        showMessage(
-            "Settlement payment method is required.",
-            "error"
-        );
-
-        return;
-    }
-
-
-    /*
-     * Optional settlement note.
-     */
-
-    const settlementNote =
-        window.prompt(
-            "Optional settlement note:"
-        );
-
-
-    if (
-        settlementNote === null
-    ) {
-
-        return;
-    }
-
-
-    /*
-     * Disable buttons while processing.
-     */
-
-    const buttons =
-        card.querySelectorAll(
-            ".action-button"
-        );
-
-
-    if (buttons) {
-
-        buttons.forEach(
-            item =>
-                item.disabled = true
-        );
-    }
-
+    button.disabled = true;
 
     try {
 
-        const response =
-            await fetch(
-                `/credit-approvals/${requestId}/settle`,
-                {
+        const response = await fetch(
+            `/credit-approvals/${requestId}/settle`,
+            {
+                method: "POST",
 
-                    method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
 
-                    headers: {
+                body: JSON.stringify({
+                    settled_amount: amount,
+                    settlement_method: method,
+                    settlement_note: noteInput.value.trim(),
+                    network,
+                    phone
+                })
+            }
+        );
 
-                        "Content-Type":
-                            "application/json",
+        const data = await response.json();
 
-                        "Accept":
-                            "application/json"
-
-                    },
-
-                    body:
-                        JSON.stringify({
-
-                            settled_amount:
-                                settledAmount,
-
-                            settlement_method:
-                                trimmedMethod,
-
-                            settlement_note:
-                                settlementNote.trim()
-
-                        })
-
-                }
-            );
-
-
-        const data =
-            await response.json();
-
-
-        if (
-            !response.ok ||
-            !data.success
-        ) {
-
+        if (!response.ok || !data.success) {
             throw new Error(
-                data.message ||
-                "Unable to settle the credit request."
+                data.message || "Unable to record repayment."
             );
         }
-
 
         showMessage(
             data.message ||
-            "Credit payment recorded successfully."
+            (method === "Mobile Money"
+                ? "Mobile Money repayment initiated."
+                : "Repayment recorded successfully.")
         );
 
-
-
         setTimeout(() => {
-
             window.location.reload();
-
-        }, 700);
-
+        }, 1000);
 
     } catch (error) {
 
-        console.error(
-            "Settle credit request error:",
-            error
-        );
-
+        console.error("Repayment error:", error);
 
         showMessage(
-            error.message ||
-            "Unable to settle the credit request.",
+            error.message || "Unable to record repayment.",
             "error"
         );
 
-
-        if (buttons) {
-
-            buttons.forEach(
-                item =>
-                    item.disabled = false
-            );
-        }
+        button.disabled = false;
     }
 }
+
 
 
 /* ================================================================

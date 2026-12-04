@@ -737,14 +737,6 @@ async function isStockAlreadyDeducted(
     return rows.length > 0;
 }
 
-/* =========================================================================
-   CALCULATE PAYMENT SUMMARY
-   -------------------------------------------------------------------------
-   Only payments with status = Paid count as money actually received.
-
-   Approved Pay Later credit is tracked separately.
-   It does NOT increase totalPaid because it is not money received.
-========================================================================= */
 
 async function getPaymentSummary(
     connection,
@@ -752,359 +744,283 @@ async function getPaymentSummary(
     saleId,
     lockSale = false
 ) {
+    const lockClause = lockSale ? "FOR UPDATE" : "";
 
-    const saleLock =
-        lockSale
-            ? "FOR UPDATE"
-            : "";
+    // 1. Load the sale
+    const [saleRows] = await connection.query(`
+        SELECT
+            sale_id,
+            business_id,
+            branch_id,
+            invoice_number,
+            cashier_id,
+            customer_id,
+            subtotal,
+            discount,
+            tax,
+            GrandTotal,
+            amount_paid,
+            change_given,
+            payment_method,
+            sale_status,
+            created_at
+        FROM sales
+        WHERE sale_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+        LIMIT 1
+        ${lockClause}
+    `, [
+        saleId,
+        user.business_id,
+        user.branch_id
+    ]);
 
-
-    /* ---------------------------------------------------------------------
-       SALE
-    --------------------------------------------------------------------- */
-
-    const [saleRows] =
-        await connection.query(`
-            SELECT
-                sale_id,
-                business_id,
-                branch_id,
-                invoice_number,
-                cashier_id,
-                customer_id,
-                subtotal,
-                discount,
-                tax,
-                GrandTotal,
-                amount_paid,
-                change_given,
-                payment_method,
-                sale_status,
-                created_at
-
-            FROM sales
-
-            WHERE sale_id = ?
-              AND business_id = ?
-              AND (
-                    branch_id = ?
-
-                    OR (
-                        branch_id IS NULL
-                        AND ? IS NULL
-                    )
-                  )
-
-            LIMIT 1
-
-            ${saleLock}
-        `, [
-            saleId,
-            user.business_id,
-            user.branch_id,
-            user.branch_id
-        ]);
-
-
-    if (
-        saleRows.length === 0
-    ) {
-
-        throw new Error(
-            "Sale not found."
-        );
+    if (saleRows.length === 0) {
+        throw new Error("Sale not found.");
     }
 
+    const sale = saleRows[0];
 
-    const sale =
-        saleRows[0];
+    // 2. Load payment records
+    const [paymentRows] = await connection.query(`
+        SELECT
+            payment_id,
+            credit_request_id,
+            payment_method,
+            amount,
+            change_given,
+            transaction_ref,
+            payment_status,
+            paid_at
+        FROM payments
+        WHERE sale_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+        ORDER BY payment_id ASC
+        ${lockClause}
+    `, [
+        saleId,
+        user.business_id,
+        user.branch_id
+    ]);
 
+    const confirmedPayments = paymentRows.filter(
+        payment => payment.payment_status === "Paid"
+    );
 
-    /* ---------------------------------------------------------------------
-       PAYMENTS
-       ---------------------------------------------------------------------
-       Only Paid payments count as money actually received.
-    --------------------------------------------------------------------- */
+    const pendingPayments = paymentRows.filter(
+        payment => payment.payment_status === "Pending"
+    );
 
-    const [paymentRows] =
-        await connection.query(`
-            SELECT
-                payment_id,
-                payment_method,
-                amount,
-                change_given,
-                transaction_ref,
-                payment_status,
-                paid_at
+    const refundedPayments = paymentRows.filter(
+        payment => payment.payment_status === "Refunded"
+    );
 
-            FROM payments
+    const getReceivedAmount = payment => {
+        const amount = Number(payment.amount) || 0;
+        const change = Number(payment.change_given) || 0;
 
-            WHERE sale_id = ?
-              AND business_id = ?
-              AND (
-                    branch_id = ?
+        return Math.max(0, amount - change);
+    };
 
-                    OR (
-                        branch_id IS NULL
-                        AND ? IS NULL
-                    )
-                  )
+    // 3. Calculate confirmed payments
+    const totalPaid = money(
+        confirmedPayments.reduce(
+            (sum, payment) =>
+                sum + getReceivedAmount(payment),
+            0
+        )
+    );
 
-            ORDER BY
-                payment_id ASC
-        `, [
-            saleId,
-            user.business_id,
-            user.branch_id,
-            user.branch_id
-        ]);
+    // 4. Separate original sale payments from debt repayments
+    const salePaymentsPaid = money(
+        confirmedPayments
+            .filter(payment => !payment.credit_request_id)
+            .reduce(
+                (sum, payment) =>
+                    sum + getReceivedAmount(payment),
+                0
+            )
+    );
 
+    const totalCreditRepaid = money(
+        confirmedPayments
+            .filter(payment => payment.credit_request_id)
+            .reduce(
+                (sum, payment) =>
+                    sum + getReceivedAmount(payment),
+                0
+            )
+    );
 
-    /* ---------------------------------------------------------------------
-       ACTUAL MONEY PAID
-    --------------------------------------------------------------------- */
+    // 5. Calculate pending payments
+    const totalPending = money(
+        pendingPayments.reduce(
+            (sum, payment) =>
+                sum + (Number(payment.amount) || 0),
+            0
+        )
+    );
 
-    const totalPaid =
-        money(
-            paymentRows
-                .filter(
-                    payment =>
-                        payment.payment_status ===
-                        "Paid"
-                )
-                .reduce(
-                    (sum, payment) =>
-                        sum +
-                        Number(payment.amount),
-                    0
-                )
-        );
+    const totalSalePending = money(
+        pendingPayments
+            .filter(payment => !payment.credit_request_id)
+            .reduce(
+                (sum, payment) =>
+                    sum + (Number(payment.amount) || 0),
+                0
+            )
+    );
 
+    const totalCreditPending = money(
+        pendingPayments
+            .filter(payment => payment.credit_request_id)
+            .reduce(
+                (sum, payment) =>
+                    sum + (Number(payment.amount) || 0),
+                0
+            )
+    );
 
-    /* ---------------------------------------------------------------------
-       PENDING PAYMENTS
-    --------------------------------------------------------------------- */
+    // 6. Track refunded payments
+    const totalRefunded = money(
+        refundedPayments.reduce(
+            (sum, payment) =>
+                sum + (Number(payment.amount) || 0),
+            0
+        )
+    );
 
-    const totalPending =
-        money(
-            paymentRows
-                .filter(
-                    payment =>
-                        payment.payment_status ===
-                        "Pending"
-                )
-                .reduce(
-                    (sum, payment) =>
-                        sum +
-                        Number(payment.amount),
-                    0
-                )
-        );
-
-
-    /* ---------------------------------------------------------------------
-       REFUNDED PAYMENTS
-    --------------------------------------------------------------------- */
-
-    const totalRefunded =
-        money(
-            paymentRows
-                .filter(
-                    payment =>
-                        payment.payment_status ===
-                        "Refunded"
-                )
-                .reduce(
-                    (sum, payment) =>
-                        sum +
-                        Number(payment.amount),
-                    0
-                )
-        );
-
-
-    /* ---------------------------------------------------------------------
-       PAY LATER / CREDIT REQUEST
-       --------------------------------------------------------------------- */
-
-    const [creditRows] =
-        await connection.query(`
-            SELECT
-                request_id,
-                customer_id,
-                requested_amount,
-                approved_amount,
-                status,
-                requested_by,
-                approved_by,
-                requested_at,
-                approved_at,
-                rejection_reason,
-                approval_note
-
-            FROM sale_credit_requests
-
-            WHERE sale_id = ?
-              AND business_id = ?
-              AND (
-                    branch_id = ?
-
-                    OR (
-                        branch_id IS NULL
-                        AND ? IS NULL
-                    )
-                  )
-
-            ORDER BY
-                request_id DESC
-        `, [
-            saleId,
-            user.business_id,
-            user.branch_id,
-            user.branch_id
-        ]);
-
-
-    /*
-       There may be more than one historical request.
-
-       Only the latest request is used for the current credit state.
-    */
+    // 7. Load credit request history
+    const [creditRows] = await connection.query(`
+        SELECT
+            request_id,
+            customer_id,
+            requested_amount,
+            approved_amount,
+            status,
+            requested_by,
+            approved_by,
+            request_note,
+            requested_at,
+            approved_at,
+            rejection_reason,
+            approval_note,
+            settled_amount,
+            settled_by,
+            settled_at,
+            settlement_method,
+            settlement_note
+        FROM sale_credit_requests
+        WHERE sale_id = ?
+          AND business_id = ?
+          AND branch_id <=> ?
+        ORDER BY request_id DESC
+    `, [
+        saleId,
+        user.business_id,
+        user.branch_id
+    ]);
 
     const creditRequest =
-        creditRows.length > 0
-            ? creditRows[0]
-            : null;
+        creditRows.length > 0 ? creditRows[0] : null;
 
+    const requestedCredit = creditRequest
+        ? money(creditRequest.requested_amount)
+        : 0;
 
-    /* ---------------------------------------------------------------------
-       CREDIT AMOUNTS
-    --------------------------------------------------------------------- */
+    // 8. Calculate approved credit
+    const approvedStatuses = [
+        "Approved",
+        "Partially Settled",
+        "Settled"
+    ];
 
-    const requestedCredit =
-        creditRequest
-            ? money(
-                Number(
-                    creditRequest.requested_amount
-                )
+    const approvedCredit = money(
+        creditRows
+            .filter(request =>
+                approvedStatuses.includes(request.status)
             )
-            : 0;
-
-
-    const approvedCredit =
-        creditRequest &&
-        creditRequest.status === "Approved"
-            ? money(
-                Number(
-                    creditRequest.approved_amount ??
-                    creditRequest.requested_amount
-                )
+            .reduce(
+                (sum, request) =>
+                    sum + Number(
+                        request.approved_amount ??
+                        request.requested_amount ??
+                        0
+                    ),
+                0
             )
-            : 0;
+    );
 
+    // 9. Calculate outstanding credit debt
+    const creditOutstanding = money(
+        Math.max(0, approvedCredit - totalCreditRepaid)
+    );
 
-    /* ---------------------------------------------------------------------
-       GRAND TOTAL
-    --------------------------------------------------------------------- */
+    // 10. Financial calculations
+    const grandTotal = money(sale.GrandTotal);
 
-    const grandTotal =
-        money(
-            sale.GrandTotal
-        );
+    // Includes outstanding approved credit debt.
+    const outstanding = money(
+        grandTotal - totalPaid
+    );
 
+    // Original sale payments plus pending original sale payments
+    // and approved credit determine checkout coverage.
+    const outstandingAfterPendingAndCredit = money(
+        grandTotal -
+        salePaymentsPaid -
+        totalSalePending -
+        approvedCredit
+    );
 
-    /* ---------------------------------------------------------------------
-       ACTUAL OUTSTANDING
-       ---------------------------------------------------------------------
-       This is money still not received.
+    // 11. Determine payment status using confirmed money only
+    let paymentStatus;
 
-       Approved credit is authorized credit, not cash received, so we
-       expose a separate "outstandingAfterCredit" value instead of
-       changing totalPaid.
-    --------------------------------------------------------------------- */
-
-    const outstanding =
-        money(
-            grandTotal -
-            totalPaid
-        );
-
-
-    /*
-       Amount still not covered after considering:
-
-       - actual money received
-       - pending Mobile Money
-       - approved Pay Later credit
-    */
-
-    const outstandingAfterPendingAndCredit =
-        money(
-            grandTotal -
-            totalPaid -
-            totalPending -
-            approvedCredit
-        );
-
-
-    /* ---------------------------------------------------------------------
-       PAYMENT STATUS
-       --------------------------------------------------------------------- */
-
-    let paymentStatus =
-        "UNPAID";
-
-
-    if (
-        totalPaid <= 0 &&
-        totalPending <= 0 &&
-        approvedCredit <= 0
-    ) {
-
-        paymentStatus =
-            "UNPAID";
-
-    } else if (
-        outstandingAfterPendingAndCredit > 0
-    ) {
-
-        paymentStatus =
-            "PARTIALLY_PAID";
-
-    } else if (
-        outstandingAfterPendingAndCredit === 0
-    ) {
-
-        paymentStatus =
-            "PAID";
-
+    if (totalPaid > grandTotal) {
+        paymentStatus = "OVERPAID";
+    } else if (totalPaid >= grandTotal) {
+        paymentStatus = "PAID";
+    } else if (totalPaid > 0) {
+        paymentStatus = "PARTIALLY_PAID";
+    } else if (totalPending > 0) {
+        paymentStatus = "PENDING";
     } else {
-
-        paymentStatus =
-            "OVERPAID";
+        paymentStatus = "UNPAID";
     }
-
-
-    /* ---------------------------------------------------------------------
-       RETURN SUMMARY
-    --------------------------------------------------------------------- */
 
     return {
         sale,
         payments: paymentRows,
+
         grandTotal,
+
         totalPaid,
+        salePaymentsPaid,
+        totalCreditRepaid,
+
         totalPending,
+        totalSalePending,
+        totalCreditPending,
+
         totalRefunded,
+
         outstanding,
+        outstandingAfterPendingAndCredit,
+
         requestedCredit,
         approvedCredit,
-        outstandingAfterPendingAndCredit,
+        creditOutstanding,
+
         creditRequest,
-        creditRequests:creditRows,
+        creditRequests: creditRows,
+
         paymentStatus
     };
 }
+
+
 
 
 async function syncSaleAmountPaid(
@@ -1187,19 +1103,13 @@ async function finalizeSaleIfEligible(
         };
     }
 
-    if (
-        summary.sale.sale_status ===
-        "Completed"
-    ) {
-        return {
-            finalized: true,
-            reason: "ALREADY_COMPLETED",
-            summary: {
-                ...summary,
-                paymentStatus: "PAID"
-            }
-        };
-    }
+    if (summary.sale.sale_status === "Completed") {
+            return {
+                finalized: true,
+                reason: "ALREADY_COMPLETED",
+                summary
+            };
+        }
 
 
     const [creditRows] =
@@ -1242,7 +1152,7 @@ async function finalizeSaleIfEligible(
 
 
     const fullyPaid =
-        summary.outstanding === 0;
+        summary.outstanding <= 0;
 
     const coveredByApprovedCredit =
         summary.outstanding > 0 &&
@@ -1330,12 +1240,10 @@ async function finalizeSaleIfEligible(
             summary: {
                 ...summary,
 
-                paymentStatus: "PAID",
+                // A sale completed using approved credit is not fully paid.
+                paymentStatus: summary.paymentStatus,
 
-                outstanding:
-                    fullyPaid
-                        ? 0
-                        : summary.outstanding
+                outstanding: summary.outstanding
             }
         };
     }
@@ -1611,17 +1519,46 @@ exports.createSplitSale = async (req, res) => {
 
 
 
-        if (
-            !Array.isArray(
-                req.body.payments
-            ) ||
-            req.body.payments.length === 0
-        ) {
+        
+        const payLaterRequested =
+            req.body.pay_later === true ||
+            req.body.pay_later === "true";
 
+        const requestNote = String(
+            req.body.request_note ||
+            req.body.pay_later_note ||
+            req.body.note ||
+            ""
+        ).trim().slice(0, 500) || null;    
+
+        const requestedCreditAmount = money(
+            normalizeNumber(req.body.pay_later_amount)
+        );
+
+        if (
+            !Array.isArray(req.body.payments) ||
+            (
+                req.body.payments.length === 0 &&
+                !payLaterRequested
+            )
+        ) {
             throw new Error(
-                "At least one payment is required."
+                "Please add a payment or enable Pay Later."
             );
         }
+
+        if (
+            payLaterRequested &&
+            (
+                !Number.isFinite(requestedCreditAmount) ||
+                requestedCreditAmount <= 0
+            )
+        ) {
+            throw new Error(
+                "Please enter a valid Pay Later amount."
+            );
+        }
+
 
 
         const payments = [];
@@ -1808,6 +1745,12 @@ exports.createSplitSale = async (req, res) => {
             req.body.pay_later === true ||
             req.body.pay_later === "true";
 
+        if (payLater && (!customerId || customerId <= 0)) {
+            throw new Error(
+                "Please select a registered customer before requesting Pay Later."
+            );
+        }    
+
 
         let creditRequest =
             null;
@@ -1885,14 +1828,11 @@ exports.createSplitSale = async (req, res) => {
         }
 
         const canCompleteImmediately =
-            immediatePaid ===
-            grandTotal;
+            Math.round(immediatePaid * 100) ===
+            Math.round(grandTotal * 100);
 
 
-        const saleStatus =
-            canCompleteImmediately
-                ? "Completed"
-                : "Pending";
+        const saleStatus = "Pending";
 
 
         const invoiceNumber =
@@ -2085,49 +2025,48 @@ exports.createSplitSale = async (req, res) => {
             }
         }
 
+                
         if (
             creditRequest &&
             creditRequest.requestedAmount > 0
-        ) {
-
-            const [creditResult] =
-                await connection.query(`
-                    INSERT INTO sale_credit_requests
-                    (
-                        business_id,
-                        branch_id,
-                        sale_id,
-                        customer_id,
-                        requested_amount,
-                        status,
-                        requested_by,
-                        requested_at
-                    )
-
-                    VALUES (
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        ?,
-                        'Pending',
-                        ?,
-                        NOW()
-                    )
-                `, [
-                    user.business_id,
-                    user.branch_id,
-                    saleId,
-                    customerId,
-                    creditRequest.requestedAmount,
-                    user.id
-                ]);
-
+        ) {const [creditResult] = await connection.query(`
+                INSERT INTO sale_credit_requests
+                (
+                    business_id,
+                    branch_id,
+                    sale_id,
+                    customer_id,
+                    requested_amount,
+                    status,
+                    requested_by,
+                    request_note,
+                    requested_at
+                )
+                VALUES (
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    ?,
+                    'Pending',
+                    ?,
+                    ?,
+                    NOW()
+                )
+            `, [
+                user.business_id,
+                user.branch_id,
+                saleId,
+                customerId,
+                creditRequest.requestedAmount,
+                user.id,
+                requestNote
+            ]);
 
             creditRequest.request_id = creditResult.insertId;
             creditRequest.status = "Pending";
+            creditRequest.request_note = requestNote;
         }
-
 
         let finalization = null;
 
@@ -2171,7 +2110,177 @@ exports.createSplitSale = async (req, res) => {
                 false
             );
 
-        await connection.commit();
+// --------------------------------------------------
+// BUILD RECEIPT FOR ALL SPLIT PAYMENT SALES
+// --------------------------------------------------
+
+let receipt = null;
+
+// Retrieve the sale details regardless of whether
+// the sale has been finalized.
+const [saleRows] = await connection.query(
+    `
+    SELECT
+        sale_id,
+        invoice_number,
+        subtotal,
+        discount,
+        tax,
+        GrandTotal,
+        amount_paid,
+        change_given,
+        created_at,
+        customer_id
+    FROM sales
+    WHERE sale_id = ?
+      AND business_id = ?
+      AND branch_id = ?
+    LIMIT 1
+    `,
+    [saleId, user.business_id, user.branch_id]
+);
+
+if (!saleRows.length) {
+    throw new Error("Unable to retrieve sale for receipt.");
+}
+
+const completedSale = saleRows[0];
+
+const [cashierRows] = await connection.query(
+    `
+    SELECT
+        CONCAT(FirstName, ' ', LastName) AS cashier_name
+    FROM users
+    WHERE UserID = ?
+      AND business_id = ?
+    LIMIT 1
+    `,
+    [user.id, user.business_id]
+);
+
+let customerName = "Walk-in Customer";
+
+if (completedSale.customer_id) {
+
+    const [customerRows] = await connection.query(
+        `
+        SELECT customer_name
+        FROM customers
+        WHERE customer_id = ?
+          AND business_id = ?
+          AND (
+                branch_id = ?
+                OR branch_id IS NULL
+              )
+        LIMIT 1
+        `,
+        [
+            completedSale.customer_id,
+            user.business_id,
+            user.branch_id
+        ]
+    );
+
+    if (customerRows.length) {
+        customerName = customerRows[0].customer_name;
+    }
+}
+
+const [items] = await connection.query(
+    `
+    SELECT
+        product_name,
+        quantity,
+        Selling_price,
+        total_price
+    FROM sales_item
+    WHERE sale_id = ?
+      AND business_id = ?
+      AND branch_id = ?
+    ORDER BY sale_item_id ASC
+    `,
+    [saleId, user.business_id, user.branch_id]
+);
+
+// Start with actual payment records.
+const receiptPayments = [
+    ...summary.payments
+];
+
+if (
+    creditRequest &&
+    Number(creditRequest.requestedAmount) > 0
+) {
+
+    receiptPayments.push({
+
+        payment_id: null,
+
+        payment_method: "Pay Later",
+
+        amount: creditRequest.requestedAmount,
+
+        change_given: 0,
+
+        transaction_ref: null,
+
+        payment_status: "Pending",
+
+        paid_at: null,
+
+        credit_request_id: creditRequest.request_id,
+
+        credit_status: creditRequest.status
+    });
+}
+
+receipt = {
+
+    invoice_number: completedSale.invoice_number,
+
+    created_at: completedSale.created_at,
+
+    cashier_name:
+        cashierRows[0]?.cashier_name || "Cashier",
+
+    customer_name: customerName,
+
+    payment_method: "Split Payment",
+
+    subtotal: completedSale.subtotal,
+
+    discount: completedSale.discount,
+
+    tax: completedSale.tax,
+
+    GrandTotal: completedSale.GrandTotal,
+
+    // Only confirmed payments count as money received.
+    amount_paid: summary.totalPaid,
+
+    change_given: completedSale.change_given,
+
+    payment_status: summary.paymentStatus,
+
+    // Actual payments plus the receipt-only Pay Later entry.
+    payments: receiptPayments,
+
+    // Additional balance information.
+    pending_payment_amount: summary.totalPending,
+
+    requested_credit: summary.requestedCredit,
+
+    approved_credit: summary.approvedCredit,
+
+    outstanding: summary.outstanding,
+
+    credit_request: creditRequest,
+
+    items
+};
+
+
+await connection.commit();
 
 
         connection.release();
@@ -2317,11 +2426,10 @@ exports.createSplitSale = async (req, res) => {
                     creditRequest
             },
 
-            payments:
-                insertedPayments,
+            payments: summary.payments,
 
-            mobile_money:
-                mobileMoneyResult
+            mobile_money:mobileMoneyResult,
+            receipt
         });
 
 
@@ -2476,14 +2584,24 @@ exports.addPayment = async (req, res) => {
         }
 
 
-        if (
-            amount >
-            summary.outstanding
-        ) {
+        const availableBalance = money(
+            Math.max(
+                0,
+                summary.outstanding -
+                summary.totalPending -
+                summary.approvedCredit
+            )
+        );
 
+        if (availableBalance <= 0) {
             throw new Error(
-                `Payment exceeds outstanding balance of ` +
-                `GH₵${summary.outstanding.toFixed(2)}.`
+                "There is no unallocated balance available for another payment."
+            );
+        }
+
+        if (amount > availableBalance) {
+            throw new Error(
+                `Payment exceeds the available balance of GH₵${availableBalance.toFixed(2)}.`
             );
         }
 
@@ -2785,222 +2903,161 @@ exports.getPaymentSummary = async (req, res) => {
 };
 
 
-exports.requestPayLater =
-async (req, res) => {
 
-    const user =
-        getBranchUser(
-            req,
-            res
-        );
+exports.requestPayLater = async (req, res) => {
 
+    const user = getBranchUser(req, res);
 
     if (!user) {
         return;
     }
 
+    const saleId = Number(req.params.saleId);
 
-    const saleId =
-        Number(
-            req.params.saleId
-        );
-
-
-    if (
-        !Number.isInteger(saleId) ||
-        saleId <= 0
-    ) {
-
+    if (!Number.isInteger(saleId) || saleId <= 0) {
         return res.status(400).json({
             success: false,
             message: "Invalid sale ID."
         });
     }
 
-
-    const connection =
-        await db.getConnection();
-
+    const connection = await db.getConnection();
 
     try {
 
         await connection.beginTransaction();
 
+        const summary = await getPaymentSummary(
+            connection,
+            user,
+            saleId,
+            true
+        );
 
-        const summary =
-            await getPaymentSummary(
-                connection,
-                user,
-                saleId,
-                true
-            );
-
-
-        if (
-            summary.sale.sale_status ===
-            "Cancelled"
-        ) {
-
-            throw new Error(
-                "This sale has been cancelled."
-            );
+        if (summary.sale.sale_status === "Cancelled") {
+            throw new Error("This sale has been cancelled.");
         }
 
-
-        if (
-            summary.outstanding <= 0
-        ) {
-
-            throw new Error(
-                "This sale has no outstanding balance."
-            );
+        if (summary.outstanding <= 0) {
+            throw new Error("This sale has no outstanding balance.");
         }
-
 
         const requestedAmount =
             req.body.amount === undefined
                 ? summary.outstanding
-                : money(
-                    normalizeNumber(
-                        req.body.amount
-                    )
-                );
-
+                : money(normalizeNumber(req.body.amount));
 
         if (
-            !Number.isFinite(
-                requestedAmount
-            ) ||
+            !Number.isFinite(requestedAmount) ||
             requestedAmount <= 0
         ) {
+            throw new Error("Invalid Pay Later amount.");
+        }
 
+        const availableForCredit = money(
+            Math.max(
+                0,
+                summary.outstanding -
+                summary.totalPending -
+                summary.approvedCredit
+            )
+        );
+
+        if (availableForCredit <= 0) {
             throw new Error(
-                "Invalid Pay Later amount."
+                "There is no remaining balance available for Pay Later."
             );
         }
 
-
-        if (
-            requestedAmount >
-            summary.outstanding
-        ) {
-
+        if (requestedAmount > availableForCredit) {
             throw new Error(
-                "Pay Later amount cannot exceed the outstanding balance."
+                `Pay Later amount cannot exceed the available balance of GH₵${availableForCredit.toFixed(2)}.`
             );
         }
 
-        const [existingRows] =
-            await connection.query(`
-                SELECT
-                    request_id,
-                    requested_amount,
-                    approved_amount,
-                    status
+        const [existingRows] = await connection.query(`
+            SELECT
+                request_id,
+                requested_amount,
+                approved_amount,
+                status
+            FROM sale_credit_requests
+            WHERE sale_id = ?
+              AND business_id = ?
+              AND branch_id <=> ?
+              AND status IN (
+                  'Pending',
+                  'Approved',
+                  'Partially Settled'
+              )
+            ORDER BY request_id DESC
+            LIMIT 1
+            FOR UPDATE
+        `, [
+            saleId,
+            user.business_id,
+            user.branch_id
+        ]);
 
-                FROM sale_credit_requests
-
-                WHERE sale_id = ?
-                  AND business_id = ?
-                  AND branch_id = ?
-                  AND status IN (
-                      'Pending',
-                      'Approved'
-                  )
-
-                ORDER BY request_id DESC
-
-                LIMIT 1
-
-                FOR UPDATE
-            `, [
-                saleId,
-                user.business_id,
-                user.branch_id
-            ]);
-
-
-        if (
-            existingRows.length > 0
-        ) {
-
+        if (existingRows.length > 0) {
             throw new Error(
                 "This sale already has an active Pay Later request."
             );
         }
 
+        const requestNote = nullableString(
+            req.body.request_note ||
+            req.body.note
+        );
 
-        const note =
-            nullableString(
-                req.body.note
-            );
-
-
-        const [result] =
-            await connection.query(`
-                INSERT INTO sale_credit_requests
-                (
-                    business_id,
-                    branch_id,
-                    sale_id,
-                    customer_id,
-                    requested_amount,
-                    approved_amount,
-                    status,
-                    requested_by,
-                    requested_at,
-                    approval_note
-                )
-
-                VALUES (
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    ?,
-                    NULL,
-                    'Pending',
-                    ?,
-                    NOW(),
-                    ?
-                )
-            `, [
-                user.business_id,
-                user.branch_id,
-                saleId,
-                summary.sale.customer_id,
-                requestedAmount,
-                user.id,
-                note
-            ]);
-
+        const [result] = await connection.query(`
+            INSERT INTO sale_credit_requests
+            (
+                business_id,
+                branch_id,
+                sale_id,
+                customer_id,
+                requested_amount,
+                approved_amount,
+                status,
+                requested_by,
+                request_note,
+                requested_at
+            )
+            VALUES (
+                ?,
+                ?,
+                ?,
+                ?,
+                ?,
+                NULL,
+                'Pending',
+                ?,
+                ?,
+                NOW()
+            )
+        `, [
+            user.business_id,
+            user.branch_id,
+            saleId,
+            summary.sale.customer_id,
+            requestedAmount,
+            user.id,
+            requestNote
+        ]);
 
         await connection.commit();
 
-
         return res.status(201).json({
-
             success: true,
-
-            message:
-                "Pay Later request submitted for admin approval.",
-
+            message: "Pay Later request submitted for admin approval.",
             credit_request: {
-
-                request_id:
-                    result.insertId,
-
-                sale_id:
-                    saleId,
-
-                requested_amount:
-                    requestedAmount,
-
-                status:
-                    "Pending",
-
-                requested_by:
-                    user.id
+                request_id: result.insertId,
+                sale_id: saleId,
+                requested_amount: requestedAmount,
+                request_note: requestNote,
+                status: "Pending",
+                requested_by: user.id
             }
         });
 
@@ -3014,19 +3071,16 @@ async (req, res) => {
         );
 
         return res.status(400).json({
-
             success: false,
-
-            message:
-                error.message ||
+            message: error.message ||
                 "Unable to submit Pay Later request."
         });
 
     } finally {
-
         connection.release();
     }
 };
+
 
 
 exports.cancelPendingPayment =

@@ -709,25 +709,9 @@ function getSplitPaymentRows() {
                 ?.replace(/\s+/g, "") || null;
 
 
-        /*
-           ---------------------------------------------------------
-           IGNORE COMPLETELY EMPTY ROWS
-           ---------------------------------------------------------
-        */
-
-        if (
-            !method &&
-            amount <= 0
-        ) {
-            return;
-        }
-
-
-        /*
-           ---------------------------------------------------------
-           BUILD PAYMENT OBJECT
-           ---------------------------------------------------------
-        */
+        if (amount === 0) {
+                return;
+            }
 
         const payment = {
 
@@ -1277,283 +1261,143 @@ function validateSplitPayment() {
 
     hideSplitPaymentError();
 
+    const summary = calculateSplitPaymentSummary();
 
-    const summary =
-        calculateSplitPaymentSummary();
-
-
-    if (
-        summary.total <= 0
-    ) {
-
+    if (summary.total <= 0) {
         showSplitPaymentError(
             "The sale total could not be determined."
         );
-
         return false;
     }
 
+    const payLater = Boolean(
+        document.getElementById("splitPayLater")?.checked
+    );
 
-    const payments =
-        getSplitPaymentRows();
+    const payLaterAmount = payLater
+        ? splitMoney(
+            document.getElementById("splitPayLaterAmount")?.value
+        )
+        : 0;
 
-
-    if (
-        payments.length === 0
-    ) {
-
-        showSplitPaymentError(
-            "Please add at least one payment."
-        );
-
-        return false;
-    }
-
-
-    /*
-       ------------------------------------------------------------
-       VALIDATE EACH PAYMENT
-       ------------------------------------------------------------
-    */
-
-    for (
-        const payment
-        of payments
-    ) {
-
-        if (
-            !payment.payment_method
-        ) {
-
-            showSplitPaymentError(
-                "Please select a payment method."
-            );
-
-            return false;
-        }
-
-
-        if (
-            payment.amount <= 0
-        ) {
-
-            showSplitPaymentError(
-                "Every payment amount must be greater than zero."
-            );
-
-            return false;
-        }
-
-
-        /*
-           --------------------------------------------------------
-           MOBILE MONEY VALIDATION
-           --------------------------------------------------------
-        */
-
-        if (
-            payment.payment_method ===
-            "Mobile Money"
-        ) {
-
-            if (
-                !payment.network
-            ) {
-
-                showSplitPaymentError(
-                    "Please select the Mobile Money network."
-                );
-
-                return false;
-            }
-
-
-            if (
-                !payment.phone
-            ) {
-
-                showSplitPaymentError(
-                    "Please enter the Mobile Money phone number."
-                );
-
-                return false;
-            }
-
-
-            /*
-               Ghana Mobile Money number validation.
-
-               Accepts:
-               0241234567
-               0541234567
-               0551234567
-               0591234567
-               0201234567
-               0501234567
-
-               Also accepts international format:
-               233241234567
-            */
-
-            const normalizedPhone =
-                payment.phone
-                    .replace(/\s+/g, "")
-                    .replace(/^\+/, "");
-
-
-            const validPhone =
-                /^(0\d{9}|233\d{9})$/
-                    .test(normalizedPhone);
-
-
-            if (
-                !validPhone
-            ) {
-
-                showSplitPaymentError(
-                    "Please enter a valid Ghana Mobile Money phone number."
-                );
-
-                return false;
-            }
-        }
-
-
-        /*
-           --------------------------------------------------------
-           CARD / BANK TRANSFER
-           --------------------------------------------------------
-
-           We do not force a reference here.
-           The reference can be supplied by the cashier
-           when available.
-        */
-    }
-
-
-    /*
-       ------------------------------------------------------------
-       PAY LATER VALIDATION
-       ------------------------------------------------------------
-    */
-
-    const payLater =
-        document.getElementById(
-            "splitPayLater"
-        )?.checked;
-
-
+    // Credit must always belong to a registered customer.
     if (payLater) {
+        const customerId =
+            document.getElementById("splitCustomerId")?.value ||
+            (typeof getSelectedCustomerId === "function"
+                ? getSelectedCustomerId()
+                : null);
 
-        const payLaterAmount =
-            splitMoney(
-                document.getElementById(
-                    "splitPayLaterAmount"
-                )?.value
+        if (!customerId || Number(customerId) <= 0) {
+            showSplitPaymentError(
+                "Please select a registered customer before requesting Pay Later."
             );
+            return false;
+        }
 
-
-        if (
-            payLaterAmount <= 0
-        ) {
-
+        if (payLaterAmount <= 0) {
             showSplitPaymentError(
                 "Please enter the Pay Later amount."
             );
-
-            return false;
-        }
-
-
-        /*
-           Pay Later must not exceed
-           the balance before Pay Later.
-        */
-
-        const paymentOnly =
-            splitMoney(
-                summary.confirmed +
-                summary.pendingMobileMoney
-            );
-
-
-        const remainingBeforeCredit =
-            splitMoney(
-                summary.total -
-                paymentOnly
-            );
-
-
-        if (
-            payLaterAmount >
-            remainingBeforeCredit + 0.001
-        ) {
-
-            showSplitPaymentError(
-                "Pay Later amount cannot exceed the remaining balance."
-            );
-
             return false;
         }
     }
 
+    const payments = getSplitPaymentRows();
 
-    /*
-       ------------------------------------------------------------
-       FINAL COVERAGE
-       ------------------------------------------------------------
-
-       The sale must be completely covered by:
-
-       1. Confirmed payments
-       2. Pending Mobile Money
-       3. Pay Later
-    */
-
-    const finalCovered =
-        splitMoney(
-            summary.confirmed +
-            summary.pendingMobileMoney +
-            summary.payLater
-        );
-
-
-    if (
-        finalCovered <
-        summary.total - 0.001
-    ) {
-
-        const remaining =
-            splitMoney(
-                summary.total -
-                finalCovered
-            );
-
-
+    // No actual payment is required when Pay Later covers everything.
+    if (payments.length === 0 && !payLater) {
         showSplitPaymentError(
-            `Payment is incomplete. ` +
-            `GH₵${remaining.toFixed(2)} is still uncovered.`
+            "Please add a payment or enable Pay Later."
         );
-
         return false;
     }
 
+    for (const payment of payments) {
 
-    if (
-        finalCovered >
-        summary.total + 0.001
-    ) {
+        if (!payment.payment_method) {
+            showSplitPaymentError(
+                "Please select a payment method."
+            );
+            return false;
+        }
 
+        if (payment.amount <= 0) {
+            showSplitPaymentError(
+                "Every actual payment amount must be greater than zero."
+            );
+            return false;
+        }
+
+        if (payment.payment_method === "Mobile Money") {
+
+            if (!payment.network) {
+                showSplitPaymentError(
+                    "Please select the Mobile Money network."
+                );
+                return false;
+            }
+
+            if (!payment.phone) {
+                showSplitPaymentError(
+                    "Please enter the Mobile Money phone number."
+                );
+                return false;
+            }
+
+            const normalizedPhone = payment.phone
+                .replace(/\s+/g, "")
+                .replace(/^\+/, "");
+
+            if (!/^(0\d{9}|233\d{9})$/.test(normalizedPhone)) {
+                showSplitPaymentError(
+                    "Please enter a valid Ghana Mobile Money phone number."
+                );
+                return false;
+            }
+        }
+    }
+
+    const paymentOnly = splitMoney(
+        summary.confirmed + summary.pendingMobileMoney
+    );
+
+    const remainingBeforeCredit = splitMoney(
+        summary.total - paymentOnly
+    );
+
+    if (payLaterAmount > remainingBeforeCredit + 0.001) {
+        showSplitPaymentError(
+            "Pay Later amount cannot exceed the remaining balance."
+        );
+        return false;
+    }
+
+    const finalCovered = splitMoney(
+        paymentOnly + payLaterAmount
+    );
+
+    if (finalCovered < summary.total - 0.001) {
+        const remaining = splitMoney(
+            summary.total - finalCovered
+        );
+
+        showSplitPaymentError(
+            `Payment is incomplete. GH₵${remaining.toFixed(2)} is still uncovered.`
+        );
+        return false;
+    }
+
+    if (finalCovered > summary.total + 0.001) {
         showSplitPaymentError(
             "The payment amounts exceed the sale total."
         );
-
         return false;
     }
 
-
     return true;
 }
+
 
 
 /* ================================================================
@@ -2415,13 +2259,11 @@ async function handleSplitPaymentSuccess(
 
 
     if (
-        isCompleted &&
-        typeof showReceipt === "function" && data.receipt
+        data.receipt &&
+        typeof showReceipt === "function"
     ) {
 
-        showReceipt(
-            data.receipt
-        );
+        showReceipt(data.receipt);
     }
 }
 
